@@ -29,6 +29,20 @@ const WIIZE_PRICE_IDS = [
   "price_1SkEsoK8CM0R6xMMF72J3hAi", // Growth mensal - legado
 ];
 
+// Preços das expansões (atuais e antigas) — contam no MRR como adicionais, nunca como plano.
+const ADDON_PRICE_IDS = new Set<string>([
+  "price_1UNClcK8CM0R6xMM0uMtVjvX", "price_1UNClwK8CM0R6xMMWVap9ge2", "price_1UNCmEK8CM0R6xMMfGhL369a",
+  "price_1TYdiXK8CM0R6xMMqnhxGM1V", "price_1TYdkPK8CM0R6xMMXHTfihdw", "price_1TYdknK8CM0R6xMM9TXjGFf5",
+]);
+// Item do plano: o primeiro item que é um plano Wiize conhecido (a ordem dos itens na Stripe não é garantida).
+function planItemOf(sub: any) {
+  const items = sub.items.data;
+  return items.find((it: any) => WIIZE_PRICE_IDS.includes(it.price?.id))
+    ?? items.find((it: any) => !ADDON_PRICE_IDS.has(it.price?.id))
+    ?? items[0];
+}
+
+
 // Admin emails to exclude from MRR calculations
 const ADMIN_EMAILS = ["caiowiize@gmail.com"];
 
@@ -165,7 +179,7 @@ Deno.serve(async (req) => {
     // Build product IDs from known prices, then filter by product (catches old price IDs too)
     const wiizeProductIds = new Set<string>();
     for (const sub of allSubsData) {
-      const price = sub.items.data[0]?.price;
+      const price = planItemOf(sub)?.price;
       if (price && WIIZE_PRICE_IDS.includes(price.id)) {
         const productId = typeof price.product === 'string' ? price.product : (price.product as any)?.id;
         if (productId) wiizeProductIds.add(productId);
@@ -174,7 +188,7 @@ Deno.serve(async (req) => {
 
     // Filter by product (not just current price IDs) to catch legacy prices
     const wiizeSubs = allSubsData.filter((sub: Stripe.Subscription) => {
-      const price = sub.items.data[0]?.price;
+      const price = planItemOf(sub)?.price;
       if (!price) return false;
       // Match by current price ID OR by product
       if (WIIZE_PRICE_IDS.includes(price.id)) return true;
@@ -300,7 +314,7 @@ Deno.serve(async (req) => {
       if (isAdminEmail(customerEmail)) continue;
 
       const latestInvoice = sub.latest_invoice as Stripe.Invoice | null;
-      const priceObj = sub.items.data[0]?.price;
+      const priceObj = planItemOf(sub)?.price;
 
       // Soma TODOS os itens recorrentes da assinatura (plano + order bumps),
       // normalizando cada um para valor mensal e respeitando a quantidade.
@@ -315,12 +329,13 @@ Deno.serve(async (req) => {
 
       let planMonthlyCents = 0;
       let bumpsMonthlyCents = 0;
-      sub.items.data.forEach((item, idx) => {
+      const planItem = planItemOf(sub);
+      sub.items.data.forEach((item) => {
         const p = item.price;
         if (!p?.recurring) return;
         const qty = item.quantity ?? 1;
         const monthly = normalizeToMonthly((p.unit_amount || 0) * qty, p);
-        if (idx === 0) planMonthlyCents += monthly;
+        if (item.id === planItem?.id) planMonthlyCents += monthly;
         else bumpsMonthlyCents += monthly;
       });
 
