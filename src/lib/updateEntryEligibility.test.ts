@@ -18,8 +18,11 @@ describe('Novidades após o primeiro acesso', () => {
   it('não aparece enquanto o onboarding não está concluído', () => {
     expect(canShowUpdatesOnEntry({ ...onboarding, completed_at: null }, '2026-10-31T12:00:00Z')).toBe(false);
   });
-  it('não aparece enquanto o tour não está concluído', () => {
-    expect(canShowUpdatesOnEntry({ ...onboarding, tour_completed_at: null }, '2026-10-31T12:00:00Z')).toBe(false);
+  it('tour abandonado em login anterior não bloqueia para sempre', () => {
+    expect(canShowUpdatesOnEntry({ ...onboarding, tour_completed_at: null }, '2026-10-31T12:00:00Z')).toBe(true);
+  });
+  it('membro da equipe sem onboarding recebe novidades', () => {
+    expect(canShowUpdatesOnEntry(null, '2026-10-31T12:00:00Z', true)).toBe(true);
   });
   it('permanece bloqueado se não conseguir verificar o primeiro acesso', () => {
     expect(canShowUpdatesOnEntry(null, '2026-10-31T12:00:00Z')).toBe(false);

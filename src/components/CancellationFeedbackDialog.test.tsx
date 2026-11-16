@@ -10,7 +10,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("motivo obrigatório antes de cancelar", () => {
   const openForm = () => {
-    insert.mockReturnValue({ select: () => ({ single: save }) });
+    insert.mockImplementation(() => save());
     const confirm = vi.fn().mockResolvedValue(undefined);
     const close = vi.fn();
     render(<CancellationFeedbackDialog open onOpenChange={close} onConfirm={confirm} userId="user-1" provider="stripe" />);
@@ -33,10 +33,10 @@ describe("motivo obrigatório antes de cancelar", () => {
     expect(close).not.toHaveBeenCalled();
   });
   it("envia o motivo escolhido e só cancela depois de confirmar a gravação", async () => {
-    save.mockResolvedValue({ data: { id: "feedback-1" }, error: null });
+    save.mockResolvedValue({ error: null });
     const { confirm, close } = openForm();
     complete();
-    await waitFor(() => expect(confirm).toHaveBeenCalledWith("feedback-1"));
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith(insert.mock.calls[0][0].id));
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({ user_id: "user-1", cancellation_reason: "no_results" }));
     await waitFor(() => expect(close).toHaveBeenCalledWith(false));
   });

@@ -9,7 +9,7 @@ import { canShowUpdatesOnEntry } from '@/lib/updateEntryEligibility';
 import { clearUpdateMediaCache,prepareUpdateMedia,waitForUpdateMedia } from '@/lib/updateMedia';
 import { toast } from 'sonner';
 export function UpdatesPresenter({blocked=false,automaticDisabled=false}:{blocked?:boolean;automaticDisabled?:boolean}) {
- const {user,session}=useAuth(); const tour=useGuidedTour();const location=useLocation();const [queue,setQueue]=useState<WiizeUpdate[]>([]);const [index,setIndex]=useState(0);const [active,setActive]=useState<WiizeUpdate|null>(null);const presentation=useRef(crypto.randomUUID());const fetched=useRef<string>();const manual=useRef(false);const busy=useRef(false);const db=supabase as any;
+ const {user,session,isSubUser}=useAuth(); const tour=useGuidedTour();const location=useLocation();const [queue,setQueue]=useState<WiizeUpdate[]>([]);const [index,setIndex]=useState(0);const [active,setActive]=useState<WiizeUpdate|null>(null);const presentation=useRef(crypto.randomUUID());const fetched=useRef<string>();const manual=useRef(false);const busy=useRef(false);const db=supabase as any;
  const claim=async(item:WiizeUpdate,automatic:boolean)=>{const pid=crypto.randomUUID();const {data,error}=await db.rpc('updates_record_event',{_id:item.id,_event:'view',_presentation:pid,_automatic:automatic});if(error || !data)return false;presentation.current=pid;manual.current=!automatic;setActive(item);if(!automatic)await db.rpc('updates_record_event',{_id:item.id,_event:'reopen',_presentation:pid});return true;};
  useEffect(()=>{clearUpdateMediaCache();setActive(null);setQueue([]);setIndex(0);fetched.current=undefined;return()=>{clearUpdateMediaCache();delete document.body.dataset.updatesPending;};},[user?.id]);
  useEffect(()=>{
@@ -22,7 +22,7 @@ export function UpdatesPresenter({blocked=false,automaticDisabled=false}:{blocke
    const {data:onboarding,error:onboardingError}=await db.from('user_onboarding')
     .select('completed_at,skipped,role,tour_completed_at,created_at').eq('user_id',user.id).maybeSingle();
    if(cancelled)return;
-   if(onboardingError || !canShowUpdatesOnEntry(onboarding,user.last_sign_in_at))return;
+   if(onboardingError || !canShowUpdatesOnEntry(onboarding,user.last_sign_in_at,isSubUser))return;
    document.body.dataset.updatesPending='true';
    await db.rpc('updates_sync_me');
    if(cancelled)return;

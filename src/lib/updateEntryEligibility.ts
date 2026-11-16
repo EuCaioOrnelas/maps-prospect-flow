@@ -10,10 +10,11 @@ export interface UpdateEntryOnboarding {
 export function canShowUpdatesOnEntry(
   onboarding: UpdateEntryOnboarding | null,
   signedInAt: string | null | undefined,
+  isTeamMember = false,
 ): boolean {
   if (!signedInAt) return false;
   // Membros da equipe não passam pelo onboarding.
-  if (!onboarding) return true;
+  if (!onboarding) return isTeamMember;
   const onboardingAt = onboarding.completed_at ??
     (onboarding.skipped && onboarding.role ? onboarding.created_at : null);
   if (!onboardingAt) return false;
