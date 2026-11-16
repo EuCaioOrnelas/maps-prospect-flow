@@ -3,7 +3,12 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+
+function RedirectKeepQuery({ to }: { to: string }) {
+  const { search, hash } = useLocation();
+  return <Navigate to={`${to}${search}${hash}`} replace />;
+}
 import { HelmetProvider } from "react-helmet-async";
 import ScrollToTop from "@/components/ScrollToTop";
 
@@ -431,8 +436,8 @@ const App = () => (
                 <Route path="/meta/modelos-internos" element={<ProtectedRoute><MetaTemplates /></ProtectedRoute>} />
                 <Route path="/meta/numeros" element={<ProtectedRoute><MetaNumeros /></ProtectedRoute>} />
                 <Route path="/meta/numeros/comparativo" element={<ProtectedRoute><NumerosComparativo /></ProtectedRoute>} />
-                <Route path="/numeros" element={<Navigate to="/meta/numeros" replace />} />
-                <Route path="/numeros/comparativo" element={<Navigate to="/meta/numeros/comparativo" replace />} />
+                <Route path="/numeros" element={<RedirectKeepQuery to="/meta/numeros" />} />
+                <Route path="/numeros/comparativo" element={<RedirectKeepQuery to="/meta/numeros/comparativo" />} />
                 <Route path="/meta/guia-conexao" element={<MetaConnectGuide />} />
                 
                 <Route path="/meta/configuracoes" element={<ProtectedRoute><MetaConfiguracoes /></ProtectedRoute>} />

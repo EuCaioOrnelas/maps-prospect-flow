@@ -141,6 +141,11 @@ serve(async (req) => {
       const itemsByPrice = new Map<string, Stripe.SubscriptionItem>();
       for (const it of activeSub.items.data) itemsByPrice.set(it.price.id, it);
 
+      const LEGACY_PRICES: Record<string, string[]> = {
+        numbers: ["price_1TYdiXK8CM0R6xMMqnhxGM1V"],
+        contacts: ["price_1TYdkPK8CM0R6xMMXHTfihdw"],
+        opportunities: ["price_1TYdknK8CM0R6xMM9TXjGFf5"],
+      };
       const updates: Stripe.SubscriptionUpdateParams.Item[] = [];
       for (const [id, qty] of Object.entries(desired)) {
         const priceId = BUMP_CATALOG[id].stripePriceId;
@@ -148,6 +153,15 @@ serve(async (req) => {
           throw new Error("O novo preço desta expansão ainda não está disponível no cartão. Tente novamente após a configuração.");
         }
         const existing = itemsByPrice.get(priceId);
+        const legacy = (LEGACY_PRICES[id] || []).map((p) => itemsByPrice.get(p)).filter(Boolean) as Stripe.SubscriptionItem[];
+        if (!existing && legacy.length > 0) {
+          // Assinantes antigos: mantém o preço já contratado e só ajusta/remove.
+          const [keep, ...extra] = legacy;
+          if (qty > 0) { if (keep.quantity !== qty) updates.push({ id: keep.id, quantity: qty }); }
+          else updates.push({ id: keep.id, deleted: true });
+          for (const it of extra) updates.push({ id: it.id, deleted: true });
+          continue;
+        }
         if (qty > 0) {
           if (existing) {
             if (existing.quantity !== qty) updates.push({ id: existing.id, quantity: qty });

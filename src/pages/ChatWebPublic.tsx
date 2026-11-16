@@ -47,6 +47,7 @@ export default function ChatWebPublic() {
   const [status, setStatus] = useState("active");
   const [typing, setTyping] = useState(false);
   const tokenRef = useRef<string | null>(null);
+  const [sessionReady, setSessionReady] = useState(0);
   const fastUntil = useRef(0);
   const lastAt = useRef<string | null>(null);
 
@@ -64,7 +65,7 @@ export default function ChatWebPublic() {
     setTyping(true);
     try {
       const r = await api({ action: "start", slug, visitor_id: visitorId(), host_origin: host });
-      tokenRef.current = r.token;
+      tokenRef.current = r.token; setSessionReady(Date.now());
       localStorage.setItem(storeKey(slug), r.token);
       setMessages([]); lastAt.current = null; setStatus(r.status);
       merge(r.messages);
@@ -83,7 +84,7 @@ export default function ChatWebPublic() {
         const r = await api({ action: "boot", slug, host_origin: host, token: saved, visitor_id: visitorId() });
         setCfg(r.config);
         if (r.config.display_name) document.title = r.config.display_name;
-        if (r.token) { tokenRef.current = r.token; localStorage.setItem(storeKey(slug), r.token); }
+        if (r.token) { tokenRef.current = r.token; setSessionReady(Date.now()); localStorage.setItem(storeKey(slug), r.token); }
         else localStorage.removeItem(storeKey(slug));
         if (r.status) { setStatus(r.status); merge(r.messages || []); if (r.started) { fastUntil.current = Date.now() + 15000; setTyping(true); setTimeout(() => setTyping(false), 8000); } return; }
         if (!r.config.enabled) setError("Este atendimento está indisponível no momento.");
@@ -112,7 +113,7 @@ export default function ChatWebPublic() {
     };
     timer = setTimeout(tick, Date.now() < fastUntil.current ? 700 : 4000);
     return () => { stop = true; clearTimeout(timer); };
-  }, [status, slug, merge]);
+  }, [status, slug, merge, sessionReady]);
 
   const send = async (text: string, option?: ChatWebOption) => {
     if (!tokenRef.current) return;

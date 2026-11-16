@@ -359,9 +359,9 @@ export const SDR_DEFAULT_DRAFT: SdrDraft = {
   catalog_product_ids: [],
   activation_mode: "todos",
   allowed_origins: ["oportunidades", "prospeccao"],
-  exclude_crm: true,
-  exclude_clients: true,
-  exclude_human_owned: true,
+  exclude_crm: false,
+  exclude_clients: false,
+  exclude_human_owned: false,
   ai: {
     provider: "openai",
     model: "gpt-4o-mini",
