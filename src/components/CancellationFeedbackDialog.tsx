@@ -53,14 +53,17 @@ export function CancellationFeedbackDialog({ open, onOpenChange, onConfirm, user
     setSaving(true);
     setErrorMessage("");
     try {
-      const { data, error } = await supabase.from("cancellation_feedback").insert({
+      const feedbackId = crypto.randomUUID();
+      const { error } = await supabase.from("cancellation_feedback").insert({
+        id: feedbackId,
         user_id: userId,
         email: email || null,
         cancellation_reason: reason,
         intends_to_return: intendsToReturn || null,
         details: details || null,
         provider: provider || null,
-      } as any).select("id").single();
+      } as any);
+      const data = error ? null : { id: feedbackId };
       if (error || !data?.id) throw new Error("Não foi possível salvar seu motivo. Tente novamente; sua assinatura não foi cancelada.");
       await onConfirm(data.id);
       onOpenChange(false);

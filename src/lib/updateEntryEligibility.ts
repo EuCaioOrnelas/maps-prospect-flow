@@ -11,10 +11,14 @@ export function canShowUpdatesOnEntry(
   onboarding: UpdateEntryOnboarding | null,
   signedInAt: string | null | undefined,
 ): boolean {
-  if (!onboarding || !signedInAt) return false;
+  if (!signedInAt) return false;
+  // Membros da equipe não passam pelo onboarding.
+  if (!onboarding) return true;
   const onboardingAt = onboarding.completed_at ??
     (onboarding.skipped && onboarding.role ? onboarding.created_at : null);
-  if (!onboardingAt || !onboarding.tour_completed_at) return false;
+  if (!onboardingAt) return false;
   const login = Date.parse(signedInAt);
-  return Date.parse(onboardingAt) < login && Date.parse(onboarding.tour_completed_at) < login;
+  if (Date.parse(onboardingAt) >= login) return false;
+  // Tour abandonado não bloqueia para sempre; só exige que não tenha terminado neste login.
+  return !onboarding.tour_completed_at || Date.parse(onboarding.tour_completed_at) < login;
 }

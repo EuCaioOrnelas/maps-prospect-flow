@@ -139,6 +139,7 @@ function pickAudioMime(): { mime: string; ext: string } {
 }
 
 export function ChatInput({ onSendMessage, onSendMedia, replyingTo, onCancelReply, externalFiles, onExternalConsumed, conversation, conversationId, inputDraft, onSendOutreach }: ChatInputProps) {
+  const appliedDraftVersion = useRef<number | null>(null);
   const draftKey = useMemo(() => {
     const id = conversationId || conversation?.contact_phone || null;
     return id ? `wiize:chat:draft:${id}` : null;
@@ -241,6 +242,8 @@ export function ChatInput({ onSendMessage, onSendMedia, replyingTo, onCancelRepl
   // Apply a draft handed off by another module without ever sending it automatically.
   useEffect(() => {
     if (!inputDraft || inputDraft.conversationId !== conversationId) return;
+    if (appliedDraftVersion.current === inputDraft.version) return;
+    appliedDraftVersion.current = inputDraft.version;
     setText(inputDraft.text);
     setOutreachFor(inputDraft.conversationId);
     try { window.sessionStorage.setItem(`wiize:outreach:${inputDraft.conversationId}`, "1"); } catch { /* ignore */ }
@@ -323,7 +326,7 @@ export function ChatInput({ onSendMessage, onSendMedia, replyingTo, onCancelRepl
     let markedOutreach = false;
     try { markedOutreach = !!conversationId && window.sessionStorage.getItem(`wiize:outreach:${conversationId}`) === "1"; } catch { /* ignore */ }
     const isAiApproachText = !!aiApproachMessage && text.trim() === aiApproachMessage.trim();
-    if (onSendOutreach && conversationId && (markedOutreach || isAiApproachText || outreachFor === conversationId || inputDraft?.conversationId === conversationId)) {
+    if (onSendOutreach && conversationId && (markedOutreach || isAiApproachText || outreachFor === conversationId)) {
       const outreachText = text.trim();
       const convId = conversationId;
       setText("");
