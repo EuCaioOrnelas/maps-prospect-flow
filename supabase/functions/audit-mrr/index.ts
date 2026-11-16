@@ -35,6 +35,20 @@ const WIIZE_PRICE_IDS = [
   "price_1SkEsoK8CM0R6xMMF72J3hAi",
 ];
 
+// Preços das expansões (atuais e antigas) — contam no MRR como adicionais, nunca como plano.
+const ADDON_PRICE_IDS = new Set<string>([
+  "price_1UNClcK8CM0R6xMM0uMtVjvX", "price_1UNClwK8CM0R6xMMWVap9ge2", "price_1UNCmEK8CM0R6xMMfGhL369a",
+  "price_1TYdiXK8CM0R6xMMqnhxGM1V", "price_1TYdkPK8CM0R6xMMXHTfihdw", "price_1TYdknK8CM0R6xMM9TXjGFf5",
+]);
+// Item do plano: o primeiro item que é um plano Wiize conhecido (a ordem dos itens na Stripe não é garantida).
+function planItemOf(sub: any) {
+  const items = sub.items.data;
+  return items.find((it: any) => WIIZE_PRICE_IDS.includes(it.price?.id))
+    ?? items.find((it: any) => !ADDON_PRICE_IDS.has(it.price?.id))
+    ?? items[0];
+}
+
+
 const PRICE_TO_PLAN: Record<string, string> = {
   "price_1UNCkyK8CM0R6xMM8QSYPOT8": "start",
   "price_1UNCieK8CM0R6xMMjgjVONVA": "growth",
@@ -116,14 +130,14 @@ Deno.serve(async (req) => {
     // Identifica produtos Wiize (igual ao get-stripe-mrr)
     const wiizeProductIds = new Set<string>();
     for (const sub of allSubs) {
-      const price = sub.items.data[0]?.price;
+      const price = planItemOf(sub)?.price;
       if (price && WIIZE_PRICE_IDS.includes(price.id)) {
         const pid = typeof price.product === "string" ? price.product : (price.product as any)?.id;
         if (pid) wiizeProductIds.add(pid);
       }
     }
     const wiizeSubs = allSubs.filter((sub) => {
-      const price = sub.items.data[0]?.price;
+      const price = planItemOf(sub)?.price;
       if (!price) return false;
       if (WIIZE_PRICE_IDS.includes(price.id)) return true;
       const pid = typeof price.product === "string" ? price.product : (price.product as any)?.id;
@@ -175,11 +189,25 @@ Deno.serve(async (req) => {
       const email = getCustomerEmail(sub.customer as any);
       const isAdmin = ADMIN_EMAILS.includes(email.toLowerCase());
 
-      const priceObj = sub.items.data[0]?.price;
+      const priceObj = planItemOf(sub)?.price;
       const priceId = priceObj?.id ?? "";
       const interval = priceObj?.recurring?.interval ?? "month";
       const intervalCount = priceObj?.recurring?.interval_count ?? 1;
-      let amountCents = priceObj?.unit_amount ?? 0;
+      // Soma plano + expansões (cada item normalizado para mensal, com quantidade).
+      const toMonthly = (cents: number, p: any) => {
+        const itv = p?.recurring?.interval ?? "month";
+        const n = p?.recurring?.interval_count ?? 1;
+        if (itv === "year") return cents / (12 * n);
+        if (itv === "week") return (cents * 52) / (12 * n);
+        if (itv === "day") return (cents * 365) / (12 * n);
+        return cents / n;
+      };
+      let amountCents = 0;
+      for (const it of sub.items.data) {
+        if (!it.price?.recurring) continue;
+        amountCents += toMonthly((it.price.unit_amount ?? 0) * (it.quantity ?? 1), it.price);
+      }
+      void interval; void intervalCount;
 
       // Mesmo tratamento de cupom recorrente do get-stripe-mrr
       const discount = (sub as any).discount;
@@ -189,11 +217,7 @@ Deno.serve(async (req) => {
         else if (c.amount_off) amountCents = Math.max(0, amountCents - c.amount_off);
       }
 
-      let monthlyCents = amountCents;
-      if (interval === "year") monthlyCents = Math.round(amountCents / (12 * intervalCount));
-      else if (interval === "week") monthlyCents = Math.round((amountCents * 52) / (12 * intervalCount));
-      else if (interval === "day") monthlyCents = Math.round((amountCents * 365) / (12 * intervalCount));
-      else monthlyCents = Math.round(amountCents / intervalCount);
+      const monthlyCents = Math.round(amountCents);
 
       const monthlyMrr = Math.round(monthlyCents) / 100;
       const planName = PRICE_TO_PLAN[priceId] || "unknown";
