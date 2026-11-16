@@ -1,5 +1,5 @@
 import { useState } from "react";
-import metaConnectCoverAsset from "@/assets/meta-connect-guide-cover.png.asset.json";
+import metaConnectCover from "@/assets/meta-connect-guide-cover.jpg";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,7 +32,7 @@ import { SEO } from "@/components/SEO";
  * Quando o vídeo estiver pronto, basta colar a URL aqui:
  */
 const TUTORIAL_VIDEO_ID: string = "5TsqZv4whyU";
-const TUTORIAL_VIDEO_THUMBNAIL = metaConnectCoverAsset.url;
+const TUTORIAL_VIDEO_THUMBNAIL = metaConnectCover;
 
 
 const PHASES = [

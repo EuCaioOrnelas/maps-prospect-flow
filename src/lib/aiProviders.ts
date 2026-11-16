@@ -1,8 +1,8 @@
-import openaiLogo from "@/assets/ai-providers/openai.png.asset.json";
-import claudeLogo from "@/assets/ai-providers/claude.png.asset.json";
-import geminiLogo from "@/assets/ai-providers/gemini.png.asset.json";
-import deepseekLogo from "@/assets/ai-providers/deepseek.png.asset.json";
-import metaLogo from "@/assets/ai-providers/meta.png.asset.json";
+import openaiLogo from "@/assets/ai-providers/openai.png";
+import claudeLogo from "@/assets/ai-providers/claude.png";
+import geminiLogo from "@/assets/ai-providers/gemini.png";
+import deepseekLogo from "@/assets/ai-providers/deepseek.png";
+import metaLogo from "@/assets/ai-providers/meta.png";
 
 export type ProviderId = "openai" | "claude" | "gemini" | "deepseek" | "meta";
 
@@ -22,7 +22,7 @@ export const AI_PROVIDERS: ProviderInfo[] = [
     id: "openai",
     name: "OpenAI",
     shortName: "OpenAI",
-    logo: openaiLogo.url,
+    logo: openaiLogo,
     placeholder: "sk-...",
     helper: "Acesse a OpenAI Platform e gere uma chave de API.",
     url: "https://platform.openai.com/api-keys",
@@ -36,7 +36,7 @@ export const AI_PROVIDERS: ProviderInfo[] = [
     id: "claude",
     name: "Claude",
     shortName: "Claude",
-    logo: claudeLogo.url,
+    logo: claudeLogo,
     placeholder: "sk-ant-...",
     helper: "Crie uma chave no console da Anthropic.",
     url: "https://console.anthropic.com/settings/keys",
@@ -50,7 +50,7 @@ export const AI_PROVIDERS: ProviderInfo[] = [
     id: "gemini",
     name: "Gemini",
     shortName: "Gemini",
-    logo: geminiLogo.url,
+    logo: geminiLogo,
     placeholder: "AIza...",
     helper: "Gere a chave no Google AI Studio.",
     url: "https://aistudio.google.com/app/apikey",
@@ -64,7 +64,7 @@ export const AI_PROVIDERS: ProviderInfo[] = [
     id: "deepseek",
     name: "DeepSeek",
     shortName: "DeepSeek",
-    logo: deepseekLogo.url,
+    logo: deepseekLogo,
     placeholder: "sk-...",
     helper: "Crie a chave na plataforma da DeepSeek.",
     url: "https://platform.deepseek.com/api_keys",
@@ -78,7 +78,7 @@ export const AI_PROVIDERS: ProviderInfo[] = [
     id: "meta",
     name: "Meta Llama",
     shortName: "Meta",
-    logo: metaLogo.url,
+    logo: metaLogo,
     placeholder: "Token...",
     helper: "Token de acesso à Llama API da Meta.",
     url: "https://llama.developer.meta.com/",
