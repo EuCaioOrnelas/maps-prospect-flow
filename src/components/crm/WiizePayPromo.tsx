@@ -14,9 +14,9 @@ export type WiizePayPromoVariant = "modal" | "strip" | "card";
 
 const WIIZEPAY_SITE = "https://wiizepay.com.br";
 const ENTRY_IMAGES = [
-  { url: wiizePayEntry.url, alt: "WiizePay — receba seus pagamentos de forma simples e automática" },
-  { url: wiizePayTaxaZero.url, alt: "WiizePay — taxa 0% por 3 meses no Pix e Boleto" },
-  { url: wiizePayAtiveAgora.url, alt: "Ative agora o WiizePay e receba pagamentos no automático" },
+  { url: wiizePayEntry, alt: "WiizePay — receba seus pagamentos de forma simples e automática" },
+  { url: wiizePayTaxaZero, alt: "WiizePay — taxa 0% por 3 meses no Pix e Boleto" },
+  { url: wiizePayAtiveAgora, alt: "Ative agora o WiizePay e receba pagamentos no automático" },
 ];
 // One-time browser-cache reset requested by this account; never bypasses connection checks.
 const RESET_REVISIONS: Record<string, string> = { "62ba5c53-a297-49cd-9ca3-b44302fc59f4": "preview-2026-10-08" };

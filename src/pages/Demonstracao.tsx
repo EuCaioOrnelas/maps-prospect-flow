@@ -46,7 +46,7 @@ const stagger = {
 };
 
 const VIDEO_ID = "xdYY5yUY6xk";
-const VIDEO_THUMBNAIL = demoCoverAsset.url;
+const VIDEO_THUMBNAIL = demoCoverAsset;
 const VIDEO_OVERSCAN_X = 1.06;
 
 const VideoCover = ({ className = "", blurred = true }: { className?: string; blurred?: boolean }) => (

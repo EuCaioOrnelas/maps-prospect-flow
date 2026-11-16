@@ -15,7 +15,7 @@ import webhookGuideCoverAsset from "@/assets/webhook-guide-cover.png";
 
 // ID do vídeo do YouTube com o passo a passo do webhook.
 const WEBHOOK_GUIDE_VIDEO_ID = "suwAEoYW33E";
-const WEBHOOK_GUIDE_VIDEO_THUMBNAIL = webhookGuideCoverAsset.url;
+const WEBHOOK_GUIDE_VIDEO_THUMBNAIL = webhookGuideCoverAsset;
 
 export type WebhookData = {
   callback_url: string;
