@@ -1,8 +1,8 @@
-import openaiLogo from "@/assets/ai-providers/openai.png.asset.json";
-import claudeLogo from "@/assets/ai-providers/claude.png.asset.json";
-import geminiLogo from "@/assets/ai-providers/gemini.png.asset.json";
-import deepseekLogo from "@/assets/ai-providers/deepseek.png.asset.json";
-import metaLogo from "@/assets/ai-providers/meta.png.asset.json";
+import openaiLogo from "@/assets/ai-providers/openai.png";
+import claudeLogo from "@/assets/ai-providers/claude.png";
+import geminiLogo from "@/assets/ai-providers/gemini.png";
+import deepseekLogo from "@/assets/ai-providers/deepseek.png";
+import metaLogo from "@/assets/ai-providers/meta.png";
 
 export type ProviderId = "openai" | "claude" | "gemini" | "deepseek" | "meta";
 

@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useAllWiizePayCharges } from "@/hooks/useWiizePayCharges";
 import { cn } from "@/lib/utils";
-import wiizePayEntry from "@/assets/wiizepay-entrada.png.asset.json";
-import wiizePayTaxaZero from "@/assets/wiizepay-taxa-zero.png.asset.json";
-import wiizePayAtiveAgora from "@/assets/wiizepay-ative-agora.png.asset.json";
+import wiizePayEntry from "@/assets/wiizepay-entrada.png";
+import wiizePayTaxaZero from "@/assets/wiizepay-taxa-zero.png";
+import wiizePayAtiveAgora from "@/assets/wiizepay-ative-agora.png";
 import { useAuth } from "@/contexts/AuthContext";
 import { dismissPromoEntry, readPromoEntry, recordPromoEntry, type PromoEntry } from "@/lib/wiizepayPromoRotation";
 
