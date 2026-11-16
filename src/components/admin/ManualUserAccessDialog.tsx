@@ -113,6 +113,7 @@ export function ManualUserAccessDialog({ profile, onSaved }: { profile: Profile;
             <SelectItem value="set">Definir uma nova senha agora</SelectItem>
           </SelectContent></Select></div>
           {pwMode === "set" ? <div className="space-y-2"><Label htmlFor="access-new-password">Nova senha</Label><Input id="access-new-password" type="text" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={8} maxLength={72} />
+            {newPassword && !isPasswordAcceptable(newPassword) && pwWarnings.length === 0 && <p className="text-xs text-destructive">Use pelo menos 8 caracteres com letra maiúscula, minúscula, número e símbolo.</p>}
             {pwWarnings.length > 0 && <ul className="text-xs text-destructive space-y-0.5">{pwWarnings.map((w) => <li key={w}>{w}</li>)}</ul>}
             <p className="text-xs text-muted-foreground">A senha atual deixa de funcionar na hora. Passe a nova senha ao usuário por um canal seguro.</p></div>
           : <p className="text-sm text-muted-foreground">O usuário recebe um link no e-mail cadastrado para escolher uma nova senha. A senha atual continua valendo até ele trocar.</p>}
