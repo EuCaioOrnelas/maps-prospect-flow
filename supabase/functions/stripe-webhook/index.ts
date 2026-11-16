@@ -412,6 +412,12 @@ const PRICE_TO_PLAN: Record<string, string> = {
   "price_1SkEsoK8CM0R6xMMF72J3hAi": "growth",  // R$497/month (legacy)
 };
 
+// Item do plano: o primeiro item com preço de plano conhecido (expansões nunca definem o plano).
+function planPriceOf(sub: any) {
+  const items = sub?.items?.data ?? [];
+  return (items.find((it: any) => PRICE_TO_PLAN[it.price?.id]) ?? items[0])?.price;
+}
+
 // Map plan names to opportunity limits (each lead = 1 opportunity)
 const PLAN_LIMITS: Record<string, number> = {
   "free": 10,
@@ -652,7 +658,7 @@ serve(async (req) => {
             // Get subscription details from the session
             if (session.subscription) {
               const newSubscription = await stripe.subscriptions.retrieve(session.subscription as string);
-              const priceItem = newSubscription.items.data[0]?.price;
+              const priceItem = planPriceOf(newSubscription);
               const priceId = priceItem?.id;
               const stripePriceCents = priceItem?.unit_amount || 0;
               const plan = PRICE_TO_PLAN[priceId] || "free";
@@ -841,7 +847,7 @@ serve(async (req) => {
 
           if (profile) {
             if (subscription.status === "active") {
-              const priceItem2 = subscription.items.data[0]?.price;
+              const priceItem2 = planPriceOf(subscription);
               const priceId = priceItem2?.id;
               const subPriceCents = priceItem2?.unit_amount || 0;
               const plan = PRICE_TO_PLAN[priceId] || "free";
@@ -1181,7 +1187,7 @@ serve(async (req) => {
               .maybeSingle();
 
             if (profile) {
-              const priceId = subscription.items.data[0]?.price.id;
+              const priceId = planPriceOf(subscription)?.id;
               const plan = PRICE_TO_PLAN[priceId] || profile.plan;
               const basePlanLimit = limitForPlan(plan, priceId, (profile as any)?.created_at);
               
@@ -1202,7 +1208,7 @@ serve(async (req) => {
                   last_searches_reset: new Date().toISOString(),
                   subscription_current_period_end: subscriptionEnd,
                   payment_provider: "stripe",
-                  subscription_price_cents: subscription.items.data[0]?.price?.unit_amount || 0,
+                  subscription_price_cents: planPriceOf(subscription)?.unit_amount || 0,
                   trial_will_charge_at: null,
                   trial_end_at: null,
                   trial_auto_charge_cancelled: false,
@@ -1603,7 +1609,7 @@ serve(async (req) => {
           break;
         }
 
-        const priceId = subscription.items.data[0]?.price.id;
+        const priceId = planPriceOf(subscription)?.id;
         const plan = PRICE_TO_PLAN[priceId] || "free";
         const planLimit = limitForPlan(plan, priceId, (profile as any)?.created_at);
         const trialEnd = subscription.trial_end

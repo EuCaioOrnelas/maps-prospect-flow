@@ -47,6 +47,12 @@ const PRICE_TO_PLAN: Record<string, string> = {
   "price_1SkEsoK8CM0R6xMMF72J3hAi": "growth",  // R$497/month (legacy)
 };
 
+// Item do plano: o primeiro item com preço de plano conhecido (expansões nunca definem o plano).
+function planPriceOf(sub: any) {
+  const items = sub?.items?.data ?? [];
+  return (items.find((it: any) => PRICE_TO_PLAN[it.price?.id]) ?? items[0])?.price;
+}
+
 // Map plan names to opportunity limits (each lead = 1 opportunity)
 const PLAN_LIMITS: Record<string, number> = {
   "free": 10,
@@ -690,7 +696,7 @@ serve(async (req) => {
 
     const candidateSubs = subscriptions.data
       .map((sub: Stripe.Subscription) => {
-        const priceId = sub.items.data[0]?.price?.id;
+        const priceId = planPriceOf(sub)?.id;
         const mappedPlan = priceId ? PRICE_TO_PLAN[priceId] : undefined;
         return { sub, priceId, mappedPlan };
       })
