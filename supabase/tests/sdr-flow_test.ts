@@ -42,7 +42,7 @@ function reset() {
     if (url.pathname.endsWith("/sdr-dispatch")) { dispatchCalls++; return await handleDispatch(new Request(url, init)); }
     if (url.pathname.endsWith("/sdr-brain")) {
       brainCalls++;
-      assertEquals(body.agentId, "selected");
+      assertEquals(body.agentId, node.config.sdr_agent_id);
       assertEquals(body.leadContext.flow_context.collected.empresa, "Empresa B2B");
       assertEquals(body.leadContext.flow_context.collected.necessidade, "Proposta");
       return respond({ messages: ["Vamos preparar a proposta."], next_action: nextAction });
@@ -66,10 +66,13 @@ function reset() {
     if (url.pathname.endsWith("/sdr_agents")) return respond([
       { id: "other", name: "Outro", whatsapp_number_ids: ["connection"], triggers: { activation: ["inbound_all"] } },
       { id: "selected", name: "Escolhido", objective: "proposta", whatsapp_number_ids: ["connection"], triggers: { activation: [agentMode], reply_delay: "immediate" } },
+      { id: "second", name: "Segundo", objective: "reuniao", whatsapp_number_ids: ["connection"], triggers: { activation: ["first_only"], reply_delay: "immediate" } },
     ]);
     if (url.pathname.endsWith("/sdr_check_eligibility")) return respond({ eligible });
     if (url.pathname.endsWith("/sdr_sessions")) {
       if (method === "PATCH") session = { ...session, ...body };
+      const filter = url.searchParams.get("agent_id");
+      if (filter === "eq.second") return respond([{ ...session, id: "second-session", agent_id: "second" }]);
       return respond([session]);
     }
     return respond([]);
@@ -122,6 +125,35 @@ Deno.test("concurrent execution claim cannot activate SDR twice", async () => {
   await run({ execution: { ...execution, status: "active" }, nodes: [node], edges: [], flow: {}, send: {} as any, leadId: null,
     runtime: { lastUserText: "", lastButtonId: "", lastButtonTitle: "", hasFreshUserInput: false, vars: {} } }, node.id);
   assertEquals(dispatchCalls, 0); assertEquals(sent, 0);
+});
+Deno.test("automatic inbound cannot compete with a running flow", async () => {
+  reset();
+  const result = await handleDispatch(request({ trigger_type: "inbound" }));
+  assertEquals((await result.json()).sent, 0); assertEquals(brainCalls, 0);
+});
+Deno.test("missing selected agent never falls back to another SDR", async () => {
+  reset(); node.config.sdr_agent_id = "missing";
+  await handleDispatch(request({ agent_id: "missing" })); assertEquals(brainCalls, 0); assertEquals(sent, 0);
+});
+Deno.test("explicit flow respects opt-out and never invokes AI", async () => {
+  reset(); const result = await handleDispatch(request({ message: "Pare de mandar mensagens" }));
+  assertEquals((await result.json()).opted_out, true); assertEquals(brainCalls, 0);
+});
+Deno.test("flow can reach a second SDR only after the first completes", async () => {
+  reset(); agentMode = "after_flow"; nextAction = "encerrar";
+  const second = { ...node, id: "second-node", config: { sdr_agent_id: "second" } };
+  const originalMock = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.pathname.endsWith("/wa_flow_nodes") && url.searchParams.get("id") === "eq.second-node") return respond([second]);
+    if (url.pathname.endsWith("/sdr-brain") && brainCalls === 1) { node = second; nextAction = "responder"; }
+    return originalMock(input, init);
+  };
+  await run({ execution: { ...execution, status: "active" }, nodes: [node, second],
+    edges: [{ source_node_id: "sdr-node", target_node_id: "second-node", source_handle: null }], flow: { id: "flow" },
+    send: { channel: "whatsapp", provider: "evolution", token: "", phoneNumberId: "pn", to: phone, convId: "conversation", userId: owner, ownerId: owner, connectionId: "connection" },
+    leadId: null, runtime: { lastUserText: base.message, lastButtonId: "", lastButtonTitle: "", hasFreshUserInput: true, vars: { empresa: "Empresa B2B", necessidade: "Proposta" } } }, "sdr-node");
+  assertEquals(dispatchCalls, 2); assertEquals(brainCalls, 2); assertEquals(execution.awaiting_node_id, "second-node");
 });
 Deno.test("restore test environment", () => {
   globalThis.fetch = originalFetch;
