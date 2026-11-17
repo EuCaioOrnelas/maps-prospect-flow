@@ -5,7 +5,7 @@
 - Chamadas à API do Wiize Pay tiram um `/v1` final de `WIIZE_PAY_API_BASE_URL` e usam `<base>/v1/<recurso>` (customers, charges) — por que: o secret atual já termina em `/api/public/v1`, e somar `/v1` de novo dá 404.
 - `DialogContent` aceita `overlayClassName` para exceções visuais pontuais sem alterar o fundo de todos os modais — por que: mantém o padrão global estável e permite campanhas específicas.
 - WiizePay embeds use a borderless, height-reserved viewport with internal scrolling, loading feedback, and message origin/source validation against the approved ticket URL — why: avoids nested framing, layout shifts, artificial delays, and untrusted cross-window messages.
-- WiizePay entry promotions keep rotation history per authenticated user in browser storage and record impressions only after the connection check succeeds — why: account changes and connected users must not consume or share the sequence.
+
 - Dark theme colors use relative HSL from the reference OKLCH palette in global CSS; special surfaces consume semantic tokens — why: preserves source color fidelity and opacity utilities without altering the light theme.
 - Public marketing SectionHeading renders its eyebrow only with explicit showEyebrow opt-in — why: avoids redundant heading decoration while permitting necessary context.
 - Auth account synchronization is single-flight and throttled; repeated SIGNED_IN for the same user is not a new login — why: tab refocus must not duplicate account reads or disrupt page state.

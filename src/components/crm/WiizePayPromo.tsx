@@ -1,25 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ArrowRight, CreditCard, QrCode, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useAllWiizePayCharges } from "@/hooks/useWiizePayCharges";
 import { cn } from "@/lib/utils";
-import wiizePayEntry from "@/assets/wiizepay-entrada.png";
-import wiizePayTaxaZero from "@/assets/wiizepay-taxa-zero.png";
-import wiizePayAtiveAgora from "@/assets/wiizepay-ative-agora.png";
-import { useAuth } from "@/contexts/AuthContext";
-import { dismissPromoEntry, readPromoEntry, recordPromoEntry, type PromoEntry } from "@/lib/wiizepayPromoRotation";
 
-export type WiizePayPromoVariant = "modal" | "strip" | "card";
+export type WiizePayPromoVariant = "strip" | "card";
 
 const WIIZEPAY_SITE = "https://wiizepay.com.br";
-const ENTRY_IMAGES = [
-  { url: wiizePayEntry, alt: "WiizePay — receba seus pagamentos de forma simples e automática" },
-  { url: wiizePayTaxaZero, alt: "WiizePay — taxa 0% por 3 meses no Pix e Boleto" },
-  { url: wiizePayAtiveAgora, alt: "Ative agora o WiizePay e receba pagamentos no automático" },
-];
-// One-time browser-cache reset requested by this account; never bypasses connection checks.
-const RESET_REVISIONS: Record<string, string> = { "62ba5c53-a297-49cd-9ca3-b44302fc59f4": "preview-2026-10-08" };
 
 interface Props {
   variant: WiizePayPromoVariant;
@@ -29,89 +16,16 @@ interface Props {
   className?: string;
 }
 
-/** Recomenda a WiizePay só para quem ainda não conectou. */
+/** Recomenda a WiizePay só para quem ainda não conectou (dentro das vendas do CRM). */
 export function WiizePayPromo({ variant, connected, dismissible = false, className }: Props) {
   const own = useAllWiizePayCharges();
-  const { user } = useAuth();
-  const userId = user?.id;
-  const revision = userId ? RESET_REVISIONS[userId] ?? "1" : "1";
   const [hidden, setHidden] = useState(false);
-  const [entry, setEntry] = useState<PromoEntry | null>(null);
-  const [canPresent, setCanPresent] = useState(false);
-  useEffect(() => {
-    const timer = window.setInterval(() => setCanPresent(
-      !document.body.dataset.updatesPending && !document.body.classList.contains('tour-active') &&
-      !document.querySelector('[role="dialog"],[role="alertdialog"]')
-    ), 700);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  // Preview-only: ?ver-anuncio=1 (or =2/=3) shows an image without touching history or connection rules.
-  const previewParam = variant === "modal" && typeof window !== "undefined"
-    ? new URLSearchParams(window.location.search).get("ver-anuncio") : null;
-  const previewIndex = previewParam ? Math.min(Math.max(Number(previewParam) || 1, 1), ENTRY_IMAGES.length) - 1 : null;
-  const isConnected = previewIndex !== null ? false : connected !== undefined ? connected : own.data?.connected === true;
-  const statusResolved = previewIndex !== null || connected != null || own.isSuccess;
-  useEffect(() => {
-    if (previewIndex !== null) { setEntry({ index: previewIndex, shownAt: Date.now() }); return; }
-    if (variant !== "modal" || !canPresent || !statusResolved || isConnected || !userId || entry) return;
-    const next = readPromoEntry(userId, ENTRY_IMAGES.length, revision);
-    setHidden(false);
-    setEntry(next);
-    if (next) recordPromoEntry(userId, next, ENTRY_IMAGES.length, revision);
-  }, [variant, statusResolved, isConnected, userId, revision, previewIndex, canPresent, entry]);
-  if (!statusResolved || isConnected || hidden || (variant === "modal" && !entry)) return null;
+  const isConnected = connected !== undefined ? connected : own.data?.connected === true;
+  const statusResolved = connected != null || own.isSuccess;
+  if (!statusResolved || isConnected || hidden) return null;
 
   const go = () => window.open(WIIZEPAY_SITE, "_blank", "noopener,noreferrer");
-  const dismiss = () => {
-    if (userId && entry && previewIndex === null) dismissPromoEntry(userId, entry, revision);
-    setHidden(true);
-  };
-  const image = ENTRY_IMAGES[entry?.index ?? 0] ?? ENTRY_IMAGES[0];
-
-  if (variant === "modal") {
-    return (
-      <Dialog open={!hidden} onOpenChange={(open) => { if (!open) dismiss(); }}>
-        <DialogContent
-          hideCloseButton
-          overlayClassName="bg-black/70 backdrop-blur-sm"
-          className={cn("w-fit max-w-[min(64rem,calc(100vw-2rem))] overflow-visible border-0 bg-transparent p-0 shadow-2xl", className)}
-        >
-          <DialogTitle className="sr-only">Conheça a WiizePay</DialogTitle>
-          <DialogDescription className="sr-only">
-            Receba seus pagamentos de forma simples e automática com a WiizePay.
-          </DialogDescription>
-          <div className="relative">
-            <Button
-              type="button"
-              variant="secondary"
-              size="icon"
-              onClick={dismiss}
-              aria-label="Fechar anúncio da WiizePay"
-              title="Fechar"
-              className="!absolute -right-3 -top-3 z-10 h-10 w-10 rounded-full border border-border shadow-lg"
-            >
-              <X className="h-5 w-5" />
-            </Button>
-            <a
-              href={WIIZEPAY_SITE}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block overflow-hidden rounded-lg border border-border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              aria-label="Conhecer a WiizePay — abre wiizepay.com.br em uma nova aba"
-            >
-              <img
-                src={image.url}
-                alt={image.alt}
-                className="block h-auto max-h-[78vh] w-auto max-w-full"
-                loading="eager"
-              />
-            </a>
-          </div>
-        </DialogContent>
-      </Dialog>
-    );
-  }
+  const dismiss = () => setHidden(true);
 
   const closeBtn = dismissible && (
     <div className="absolute right-2 top-2 z-10">

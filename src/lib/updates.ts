@@ -3,7 +3,7 @@ export interface WiizeUpdate {
   start_at: string; expires_at: string; priority: number; frequency: string; frequency_days: number;
   target_type: string; target_values: string[]; media_type: string; media_path: string | null;
   poster_path: string | null; button_label: string | null; button_destination: string | null;
-  button_new_tab: boolean; deleted_at: string | null;
+  button_new_tab: boolean; deleted_at: string | null; show_popup?: boolean;
 }
 export const frequencyLabels: Record<string,string> = { once: 'Apenas uma vez', '7': 'A cada 7 dias', '15': 'A cada 15 dias', '30': 'A cada 30 dias', login: 'Em cada login', custom: 'Intervalo personalizado' };
 export const statusLabels: Record<string,string> = { draft:'Rascunho',scheduled:'Agendada',published:'Publicada',paused:'Pausada',ended:'Encerrada',archived:'Arquivada' };

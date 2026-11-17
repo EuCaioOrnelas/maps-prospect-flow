@@ -1333,6 +1333,7 @@ export type Database = {
           media_type: string
           poster_path: string | null
           priority: number
+          show_popup: boolean
           start_at: string
           status: string
           target_type: string
@@ -1357,6 +1358,7 @@ export type Database = {
           media_type?: string
           poster_path?: string | null
           priority?: number
+          show_popup?: boolean
           start_at?: string
           status?: string
           target_type?: string
@@ -1381,6 +1383,7 @@ export type Database = {
           media_type?: string
           poster_path?: string | null
           priority?: number
+          show_popup?: boolean
           start_at?: string
           status?: string
           target_type?: string
@@ -16155,6 +16158,7 @@ export type Database = {
           media_type: string
           poster_path: string | null
           priority: number
+          show_popup: boolean
           start_at: string
           status: string
           target_type: string
