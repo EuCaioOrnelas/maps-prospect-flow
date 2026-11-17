@@ -1134,6 +1134,10 @@ export async function run(ctx: ExecCtx, startNodeId: string | null) {
       }
 
       case "ai_agent": {
+        if (cfg.sdr_agent_id && cfg.sdr_completed) {
+          currentId = defaultTarget(edges, node.id);
+          break;
+        }
         if (cfg.sdr_agent_id) {
           if (ctx.send.channel !== "whatsapp" || !ctx.send.connectionId || !ctx.send.convId) {
             await persist(execution.id, { status: "failed", last_error: "SDR requer uma conversa WhatsApp válida" });
@@ -1157,11 +1161,15 @@ export async function run(ctx: ExecCtx, startNodeId: string | null) {
               return;
             }
             runtime.hasFreshUserInput = false;
-            if (["encerrar", "chamar_vendedor"].includes(result.next_action) || result.rejected || result.opted_out) {
+            if (result.next_action === "chamar_vendedor" || result.rejected || result.opted_out) {
               // Do not activate another agent after refusal, completion or human handoff.
               await persist(execution.id, { status: "completed", completed_at: new Date().toISOString(), awaiting_node_id: null,
                 exit_node_name: node.name || "SDR Inteligente", last_error: null });
               return;
+            }
+            if (result.next_action === "encerrar") {
+              currentId = defaultTarget(edges, node.id);
+              break;
             }
             await persist(execution.id, { status: "awaiting_input", awaiting_node_id: node.id, last_error: null });
             return;
@@ -1450,6 +1458,7 @@ async function loadFlow(flowId: string) {
 }
 
 async function buildSendCtx(flow: any, phone: string, leadName: string | null, userId: string, ownerId: string): Promise<SendCtx | null> {
+  if ((flow.owner_user_id || flow.user_id) !== ownerId) return null;
   // ---- Canal ChatWeb (execuções web usam lead_phone = "cw:<sessão>") ----
   if (String(phone || "").startsWith("cw:")) {
     const sessionId = String(phone).slice(3);
@@ -1489,7 +1498,8 @@ async function buildSendCtx(flow: any, phone: string, leadName: string | null, u
   const wantsEvolution = (flow.api_type || "") === "evolution";
   let connQuery = supabase
     .from("user_waba_connections")
-    .select("id,access_token,phone_number_id,provider,evolution_instance_name,status");
+    .select("id,access_token,phone_number_id,provider,evolution_instance_name,status")
+    .or(`owner_user_id.eq.${ownerId},user_id.eq.${ownerId}`);
   if (flow.waba_connection_id) {
     connQuery = connQuery.eq("id", flow.waba_connection_id);
   } else {

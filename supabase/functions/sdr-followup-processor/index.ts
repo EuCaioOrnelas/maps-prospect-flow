@@ -164,6 +164,14 @@ Deno.serve(async (req) => {
       await backend.from("sdr_sessions").update({ next_followup_at: null }).eq("id", session.id);
       continue;
     }
+    if (agent.triggers?.activation?.includes("after_flow") && !session.memory?.flow_context) {
+      await backend.from("sdr_sessions").update({ next_followup_at: null }).eq("id", session.id);
+      continue;
+    }
+    const { data: owningFlow, error: owningFlowError } = await backend.from("wa_flow_executions").select("id")
+      .eq("owner_user_id", session.owner_user_id).eq("lead_phone", session.phone).eq("channel", "whatsapp")
+      .in("status", ["active", "running", "waiting", "awaiting_input"]).limit(1).maybeSingle();
+    if (owningFlowError || owningFlow) continue;
     if (agent.triggers?.outbound_followup === false) {
       await backend.from("sdr_sessions").update({ next_followup_at: null }).eq("id", session.id);
       continue;
@@ -188,8 +196,6 @@ Deno.serve(async (req) => {
       await backend.from("sdr_sessions").update({ next_followup_at: null }).eq("id", session.id);
       await backend.from("sdr_eligibility_log").insert({
         owner_user_id: session.owner_user_id,
-        agent_id: session.agent_id,
-        session_id: session.id,
         agent_id: agent.id,
         phone: session.phone,
         lead_id: session.lead_id ?? null,
@@ -332,6 +338,8 @@ Deno.serve(async (req) => {
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${serviceKey}` },
       body: JSON.stringify({
         owner_user_id: session.owner_user_id,
+        agent_id: session.agent_id,
+        session_id: session.id,
         user_id: session.user_id || session.owner_user_id,
         waba_connection_id: session.waba_connection_id,
         phone_number_id: session.phone_number_id,

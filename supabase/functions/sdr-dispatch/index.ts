@@ -369,7 +369,7 @@ export async function handleDispatch(req: Request): Promise<Response> {
     }
 
     const tail = String(contact_phone).replace(/\D/g, "").slice(-8);
-    if (trigger_type === "inbound" && isOptOutMessage(inboundMessage)) {
+    if (["inbound", "flow"].includes(trigger_type) && isOptOutMessage(inboundMessage)) {
       const { data: existingOptOut } = await supabase
         .from("sdr_sessions")
         .select("id")
@@ -400,7 +400,7 @@ export async function handleDispatch(req: Request): Promise<Response> {
       }
       return json({ ok: true, opted_out: true, sent: 0 });
     }
-    if (trigger_type === "inbound" && isExplicitRejection(inboundMessage)) {
+    if (["inbound", "flow"].includes(trigger_type) && isExplicitRejection(inboundMessage)) {
       await supabase
         .from("sdr_sessions")
         .update({ status: "closed", next_followup_at: null, closed_reason: "explicit_rejection" })
@@ -413,7 +413,7 @@ export async function handleDispatch(req: Request): Promise<Response> {
     // gerado por IA depois da resposta ao template. Enquanto esse envio estiver pendente
     // ou agendado, o SDR não responde para não duplicar mensagens no mesmo contato.
     // Campanhas apenas com template aprovado não marcam follow-up e não bloqueiam nada.
-    if (trigger_type === "inbound") {
+    if (["inbound", "flow"].includes(trigger_type)) {
       const { data: campaignLead } = await supabase
         .from("leads")
         .select("id, follow_up_status")
@@ -461,6 +461,7 @@ export async function handleDispatch(req: Request): Promise<Response> {
 
     if (body.session_id && session?.id !== body.session_id) return json({ error: "Sessão inválida para o SDR selecionado" }, 403);
 
+    if (session?.status === "follow_up") session.status = "active";
     if (session && !canResumeSession(session, agent.objective)) {
       return json({ skipped: "sessão encerrada ou sob atendimento humano", sent: 0 });
     }
@@ -498,7 +499,7 @@ export async function handleDispatch(req: Request): Promise<Response> {
           waba_connection_id,
           phone_number_id: phone_number_id || session.phone_number_id,
           user_id: user_id || owner_user_id,
-          ...(trigger_type === "inbound" ? { next_followup_at: null, followup_reason: null } : {}),
+          ...(["inbound", "flow"].includes(trigger_type) ? { next_followup_at: null, followup_reason: null } : {}),
         })
         .eq("id", session.id)
         .select("*")
@@ -594,7 +595,7 @@ export async function handleDispatch(req: Request): Promise<Response> {
       body: JSON.stringify({
         agentId: agent.id,
         message: inboundMessage || "",
-        triggerType: trigger_type,
+        triggerType: trigger_type === "flow" ? "inbound" : trigger_type,
         history,
         leadContext,
         sessionId: session?.id ?? null,

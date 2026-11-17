@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { canResumeSession, firstContactOnly, decryptMessageFields, encryptMessageFields, handleDispatch } from "../functions/sdr-dispatch/index.ts";
+import { activationAllowed, canResumeSession, firstContactOnly, decryptMessageFields, encryptMessageFields, handleDispatch } from "../functions/sdr-dispatch/index.ts";
 
 
 for (const status of ["paused", "opted_out", "handoff", "won", "abandoned"]) {
@@ -81,7 +81,8 @@ Deno.test("Evolution encrypted inbound reaches brain and sends a visible reply; 
         }
         return respond([{ direction: "inbound", content: encrypted.content }]);
       }
-      if (url.pathname.endsWith("/user_waba_connections")) return respond([{ provider: "evolution", evolution_instance_name: "test-instance" }]);
+      if (url.pathname.endsWith("/user_waba_connections")) return respond([{ owner_user_id: "owner", provider: "evolution", evolution_instance_name: "test-instance" }]);
+      if (url.pathname.endsWith("/chat_conversations")) return respond([{ owner_user_id: "owner", waba_connection_id: "connection", contact_phone: "5511999990000" }]);
       return respond([]);
     };
     const request = () => new Request("https://sdr-test.invalid/functions/v1/sdr-dispatch", {
@@ -102,4 +103,20 @@ Deno.test("Evolution encrypted inbound reaches brain and sends a visible reply; 
     globalThis.fetch = originalFetch;
     envNames.forEach((name, i) => saved[i] === undefined ? Deno.env.delete(name) : Deno.env.set(name, saved[i]));
   }
+});
+
+Deno.test("flow-only cannot start from inbound, prospect or reactivation", () => {
+  for (const trigger of ["inbound", "prospect", "reactivate", "followup", "queued_inbound"]) {
+    assertEquals(activationAllowed(["after_flow"], trigger, false), false);
+  }
+});
+Deno.test("explicit flow activates any configured automatic mode", () => {
+  for (const mode of ["after_flow", "first_only", "inbound_all", "approach_reply"]) {
+    assertEquals(activationAllowed([mode], "flow", false), true);
+  }
+});
+Deno.test("flow session continues independently of automatic trigger", () => {
+  assertEquals(activationAllowed(["after_flow"], "inbound", true), true);
+  assertEquals(activationAllowed(["first_only"], "inbound", true), true);
+  assertEquals(activationAllowed(["after_flow"], "reactivate", true), false);
 });
