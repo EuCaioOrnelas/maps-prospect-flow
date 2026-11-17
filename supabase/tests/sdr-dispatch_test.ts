@@ -120,3 +120,8 @@ Deno.test("flow session continues independently of automatic trigger", () => {
   assertEquals(activationAllowed(["first_only"], "inbound", true), true);
   assertEquals(activationAllowed(["after_flow"], "reactivate", true), false);
 });
+Deno.test("approach mode starts only with sent approach evidence and remains callable by flow", () => {
+  assertEquals(activationAllowed(["approach_reply"], "inbound", false, false), false);
+  assertEquals(activationAllowed(["approach_reply"], "inbound", false, true), true);
+  assertEquals(activationAllowed(["approach_reply"], "flow", false, false), true);
+});

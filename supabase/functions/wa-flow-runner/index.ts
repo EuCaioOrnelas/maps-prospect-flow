@@ -1764,13 +1764,14 @@ async function handleInbound(body: Record<string, any>) {
     }
 
 
-    await persist(running.id, {
+    const { data: resumed, error: resumeError } = await supabase.from("wa_flow_executions").update({
       status: "active",
       awaiting_node_id: null,
       awaiting_input_until: null,
       wait_until: null,
       last_user_message_at: new Date().toISOString(),
-    });
+    }).eq("id", running.id).eq("status", running.status).select("id").maybeSingle();
+    if (resumeError || !resumed) return json({ ok: true, busy: running.id });
     await run(
       { execution: { ...running, status: "active" }, nodes, edges, flow, send, leadId: await findLeadId(ownerId, phone), runtime },
       startId,

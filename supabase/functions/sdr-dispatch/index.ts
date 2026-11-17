@@ -14,11 +14,11 @@ const DispatchBody = z.object({
   flow_execution_id: z.string().max(100).optional(), flow_node_id: z.string().max(100).optional(),
 });
 
-export function activationAllowed(activation: string[], trigger: string, flowSession: boolean): boolean {
+export function activationAllowed(activation: string[], trigger: string, flowSession: boolean, approachReply = false): boolean {
   if (trigger === "flow") return true;
   if (activation.includes("after_flow")) return flowSession && ["inbound", "followup", "queued_inbound"].includes(trigger);
   if (flowSession && trigger === "inbound") return true;
-  return trigger !== "inbound" || activation.includes("inbound_all") || activation.includes("first_only");
+  return trigger !== "inbound" || activation.includes("inbound_all") || activation.includes("first_only") || (activation.includes("approach_reply") && approachReply);
 }
 
 // Message protection and session rules stay in this deployable entrypoint.
@@ -333,8 +333,20 @@ export async function handleDispatch(req: Request): Promise<Response> {
       .in("status", ["active", "follow_up"])
       .order("updated_at", { ascending: false }).limit(1).maybeSingle();
     const selectedId = body.agent_id || routedSession?.agent_id;
+    let approachReply = false;
+    if (trigger_type === "inbound" && convId) {
+      const { data: approachedLead } = await supabase.from("leads").select("first_message_sent,first_message_sent_at")
+        .or(`owner_user_id.eq.${owner_user_id},user_id.eq.${owner_user_id}`).eq("phone", contact_phone)
+        .eq("first_message_sent", true).limit(1).maybeSingle();
+      if (approachedLead) {
+        const { data: outbound } = await supabase.from("chat_messages").select("id")
+          .eq("conversation_id", convId).eq("direction", "outbound").in("status", ["sent", "delivered", "read"])
+          .limit(1).maybeSingle();
+        approachReply = Boolean(outbound);
+      }
+    }
     const agent = (agents || []).find((a: any) => (a.whatsapp_number_ids || []).includes(waba_connection_id) &&
-      (selectedId ? a.id === selectedId : activationAllowed(a.triggers?.activation || ["inbound_all"], trigger_type, false)));
+      (selectedId ? a.id === selectedId : activationAllowed(a.triggers?.activation || ["inbound_all"], trigger_type, false, approachReply)));
     if (!agent) {
       console.log(`[sdr-dispatch] nenhum SDR ativo vinculado à conexão ${waba_connection_id}`);
       return json({ skipped: "nenhum SDR ativo para este número" });
@@ -434,7 +446,7 @@ export async function handleDispatch(req: Request): Promise<Response> {
 
     const activation: string[] = Array.isArray(agent.triggers?.activation) ? agent.triggers.activation : ["inbound_all"];
     const flowSession = Boolean(routedSession?.agent_id === agent.id && routedSession?.memory?.flow_context);
-    if (!activationAllowed(activation, trigger_type, flowSession)) {
+    if (!activationAllowed(activation, trigger_type, flowSession, approachReply || routedSession?.agent_id === agent.id)) {
       return json({ skipped: "gatilho inbound não habilitado" });
     }
     if (trigger_type === "followup" && agent.triggers?.outbound_followup === false) {
@@ -461,7 +473,11 @@ export async function handleDispatch(req: Request): Promise<Response> {
 
     if (body.session_id && session?.id !== body.session_id) return json({ error: "Sessão inválida para o SDR selecionado" }, 403);
 
-    if (session?.status === "follow_up") session.status = "active";
+    if (session?.status === "follow_up") {
+      const { error: resumeError } = await supabase.from("sdr_sessions").update({ status: "active" }).eq("id", session.id).eq("status", "follow_up");
+      if (resumeError) throw resumeError;
+      session.status = "active";
+    }
     if (session && !canResumeSession(session, agent.objective)) {
       return json({ skipped: "sessão encerrada ou sob atendimento humano", sent: 0 });
     }
