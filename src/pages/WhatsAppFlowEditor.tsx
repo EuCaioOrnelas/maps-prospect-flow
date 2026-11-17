@@ -381,7 +381,7 @@ export default function WhatsAppFlowEditor() {
 
     const mappedNodes: Node[] = dbNodes.map((n: any) => ({
       id: n.id,
-      type: n.node_type,
+      type: n.node_type === "ai_agent" && (n.config as any)?.sdr_agent_id ? "sdr" : n.node_type,
       position: { x: n.position_x, y: n.position_y },
       data: { label: n.name, config: n.config || {} },
     }));
@@ -666,7 +666,7 @@ export default function WhatsAppFlowEditor() {
           .from("wa_flow_nodes")
           .insert({
             flow_id: id!,
-            node_type: node.type as any,
+            node_type: (node.type === "sdr" ? "ai_agent" : node.type) as any,
             name: (node.data as any).label || "Bloco",
             config: (node.data as any).config || {},
             position_x: node.position.x,

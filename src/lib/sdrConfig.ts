@@ -84,6 +84,11 @@ export const SDR_ACTIVATION_TRIGGERS: { id: string; label: string; hint: string 
     hint: "Assume apenas a abertura e devolve a conversa depois",
   },
   {
+    id: "approach_reply",
+    label: "Resposta à abordagem",
+    hint: "Inicia após o contato responder uma primeira abordagem enviada",
+  },
+  {
     id: "after_flow",
     label: "Somente por fluxos",
     hint: "Ativado exclusivamente pelo bloco SDR Inteligente de um fluxo",

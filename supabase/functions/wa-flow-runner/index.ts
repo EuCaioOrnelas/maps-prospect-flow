@@ -2,7 +2,8 @@
 // Autocontido (sem _shared). Dois modos:
 //  1) inbound  -> chamado pelo meta-webhook a cada mensagem recebida
 //  2) tick     -> chamado pelo cron (wa-flow-scheduler) para nós de espera / inatividade
-import { createClient } from "npm:@supabase/supabase-js@2.49.1";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
 const META_API_VERSION = Deno.env.get("META_API_VERSION") ?? "v25.0";
 const MESSAGE_PREFIX = "enc:v1:";
@@ -36,12 +37,6 @@ async function encryptConversationPreview<T extends Record<string, unknown>>(row
   return "last_message_text" in row ? { ...row, last_message_text: await encryptMessageValue(row.last_message_text) } : row;
 }
 
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -891,8 +886,12 @@ async function persist(execId: string, patch: Record<string, any>) {
   await supabase.from("wa_flow_executions").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", execId);
 }
 
-async function run(ctx: ExecCtx, startNodeId: string | null) {
+export async function run(ctx: ExecCtx, startNodeId: string | null) {
   const { nodes, edges, execution, runtime } = ctx;
+  const { data: claimed, error: claimError } = await supabase.from("wa_flow_executions")
+    .update({ status: "running", updated_at: new Date().toISOString() })
+    .eq("id", execution.id).eq("status", "active").select("id").maybeSingle();
+  if (claimError || !claimed) return;
   const byId = new Map(nodes.map((n) => [n.id, n]));
   let currentId: string | null = startNodeId;
   const history: any[] = Array.isArray(execution.node_history) ? [...execution.node_history] : [];
@@ -1135,6 +1134,46 @@ async function run(ctx: ExecCtx, startNodeId: string | null) {
       }
 
       case "ai_agent": {
+        if (cfg.sdr_agent_id) {
+          if (ctx.send.channel !== "whatsapp" || !ctx.send.connectionId || !ctx.send.convId) {
+            await persist(execution.id, { status: "failed", last_error: "SDR requer uma conversa WhatsApp válida" });
+            return;
+          }
+          // Persist the reached node before dispatch: the dispatcher reads trusted context here.
+          await persist(execution.id, { status: "running", current_node_id: node.id, current_node_name: node.name,
+            awaiting_node_id: node.id, node_history: history, collected_data: runtime.vars });
+          try {
+            const response = await fetch(`${SUPABASE_URL}/functions/v1/sdr-dispatch`, {
+              method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${SERVICE_KEY}` },
+              body: JSON.stringify({ owner_user_id: ctx.send.ownerId, user_id: ctx.send.userId,
+                waba_connection_id: ctx.send.connectionId, conversation_id: ctx.send.convId,
+                contact_phone: ctx.send.to, contact_name: execution.lead_name,
+                message: runtime.lastUserText || "", trigger_type: "flow", agent_id: cfg.sdr_agent_id,
+                flow_execution_id: execution.id, flow_node_id: node.id }),
+            });
+            const result = await response.json();
+            if (!response.ok || !result.ok) {
+              await persist(execution.id, { status: "awaiting_input", last_error: result.error || result.skipped || "SDR indisponível" });
+              return;
+            }
+            runtime.hasFreshUserInput = false;
+            if (result.next_action === "chamar_vendedor" || result.rejected || result.opted_out) {
+              // Do not activate another agent after refusal, completion or human handoff.
+              await persist(execution.id, { status: "completed", completed_at: new Date().toISOString(), awaiting_node_id: null,
+                exit_node_name: node.name || "SDR Inteligente", last_error: null });
+              return;
+            }
+            if (result.next_action === "encerrar") {
+              currentId = defaultTarget(edges, node.id);
+              break;
+            }
+            await persist(execution.id, { status: "awaiting_input", awaiting_node_id: node.id, last_error: null });
+            return;
+          } catch (error) {
+            await persist(execution.id, { status: "awaiting_input", last_error: error instanceof Error ? error.message : "SDR indisponível" });
+            return;
+          }
+        }
         if (!runtime.hasFreshUserInput) {
           execution.awaiting_node_id = node.id;
           await persist(execution.id, {
@@ -1238,7 +1277,7 @@ async function run(ctx: ExecCtx, startNodeId: string | null) {
           const maxRetries = Number(cfg.max_retries ?? 2);
           const msg = interpolate(cfg.error_message || "Não entendi sua resposta. Pode enviar novamente?", runtime.vars);
           if (attempts <= maxRetries) {
-            runtime.vars[retryKey] = attempts;
+            runtime.vars[retryKey] = String(attempts);
             if (msg) await sendText(ctx.send, msg);
             execution.awaiting_node_id = node.id;
             await persist(execution.id, {
@@ -1415,6 +1454,7 @@ async function loadFlow(flowId: string) {
 }
 
 async function buildSendCtx(flow: any, phone: string, leadName: string | null, userId: string, ownerId: string): Promise<SendCtx | null> {
+  if ((flow.owner_user_id || flow.user_id) !== ownerId) return null;
   // ---- Canal ChatWeb (execuções web usam lead_phone = "cw:<sessão>") ----
   if (String(phone || "").startsWith("cw:")) {
     const sessionId = String(phone).slice(3);
@@ -1454,7 +1494,8 @@ async function buildSendCtx(flow: any, phone: string, leadName: string | null, u
   const wantsEvolution = (flow.api_type || "") === "evolution";
   let connQuery = supabase
     .from("user_waba_connections")
-    .select("id,access_token,phone_number_id,provider,evolution_instance_name,status");
+    .select("id,access_token,phone_number_id,provider,evolution_instance_name,status")
+    .or(`owner_user_id.eq.${ownerId},user_id.eq.${ownerId}`);
   if (flow.waba_connection_id) {
     connQuery = connQuery.eq("id", flow.waba_connection_id);
   } else {
@@ -1670,6 +1711,7 @@ async function handleInbound(body: Record<string, any>) {
     .maybeSingle();
 
   if (running) {
+    if (running.status === "running") return json({ ok: true, busy: running.id });
     const { data: flow } = await supabase.from("wa_automation_flows").select("*").eq("id", running.flow_id).maybeSingle();
     if (!flow) return json({ skipped: "fluxo removido" });
     const { nodes, edges } = await loadFlow(flow.id);
@@ -1722,13 +1764,14 @@ async function handleInbound(body: Record<string, any>) {
     }
 
 
-    await persist(running.id, {
+    const { data: resumed, error: resumeError } = await supabase.from("wa_flow_executions").update({
       status: "active",
       awaiting_node_id: null,
       awaiting_input_until: null,
       wait_until: null,
       last_user_message_at: new Date().toISOString(),
-    });
+    }).eq("id", running.id).eq("status", running.status).select("id").maybeSingle();
+    if (resumeError || !resumed) return json({ ok: true, busy: running.id });
     await run(
       { execution: { ...running, status: "active" }, nodes, edges, flow, send, leadId: await findLeadId(ownerId, phone), runtime },
       startId,
@@ -2435,8 +2478,9 @@ async function handleTick() {
   return json({ ok: true, processed, scheduled_started: scheduledStarted });
 }
 
-Deno.serve(async (req) => {
+export async function handleFlowRequest(req: Request) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.headers.get("Authorization") !== `Bearer ${SERVICE_KEY}`) return json({ error: "unauthorized" }, 401);
   try {
     const body = await req.json().catch(() => ({}));
     // Canal ChatWeb: só aceito vindo da função chatweb-api (chave de serviço).
@@ -2450,4 +2494,5 @@ Deno.serve(async (req) => {
     console.error("[wa-flow-runner]", e);
     return json({ error: e instanceof Error ? e.message : "Erro" }, 500);
   }
-});
+}
+if (import.meta.main) Deno.serve(handleFlowRequest);

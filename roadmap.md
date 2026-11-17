@@ -20,6 +20,7 @@
 - [x] Executar testes de regressão e publicar somente sdr-dispatch: 11 testes aprovados, envio simulado e interrupção por pausa conferidos; função publicada rejeitou chamada não autorizada (401), sem envio real de WhatsApp.
 
 # SDR nos fluxos
-- [ ] Adicionar card e seleção de SDR na categoria Inteligência.
-- [ ] Transferir contexto no nó atingido, preservar chamadas por abordagem e restringir modo exclusivo a fluxos.
-- [ ] Auditar isolamento, concorrência e continuidade; executar regressões e documentar publicação.
+- [x] Adicionar card e seleção de SDR na categoria Inteligência; salvo e reaberto com usuário temporário autenticado.
+- [x] Transferir contexto no nó atingido, preservar chamadas por abordagem e restringir modo exclusivo a fluxos.
+- [x] Auditar isolamento, concorrência e continuidade; 31 testes de funções e 22 regressões de telas aprovados; cinco funções publicadas, sem envio real.
+- [ ] Confirmar conversa real com IA e WhatsApp: ambiente acessível não tem SDR/conexão/chave de IA de cliente; requer número de teste autorizado.

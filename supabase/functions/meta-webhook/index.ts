@@ -774,7 +774,7 @@ Deno.serve(async (req) => {
                     const buttonTitle = msg.button?.text || msg.interactive?.button_reply?.title || msg.interactive?.list_reply?.title || null;
                     const SB_URL = Deno.env.get('SUPABASE_URL')!;
                     const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-                    await fetch(`${SB_URL}/functions/v1/wa-flow-runner`, {
+                    const flowResponse = await fetch(`${SB_URL}/functions/v1/wa-flow-runner`, {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SB_KEY}` },
                       body: JSON.stringify({
@@ -789,6 +789,10 @@ Deno.serve(async (req) => {
                         phone_number_id: value.metadata?.phone_number_id,
                       }),
                     }).catch((e) => console.error('[meta-webhook] wa-flow-runner failed:', e));
+                    if (flowResponse?.ok) {
+                      const result = await flowResponse.json();
+                      if (result.started || result.resumed || result.busy) continue;
+                    }
                   } catch (e) {
                     console.error('[meta-webhook] wa-flow-runner error:', e);
                   }
