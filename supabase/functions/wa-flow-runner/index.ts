@@ -2,7 +2,7 @@
 // Autocontido (sem _shared). Dois modos:
 //  1) inbound  -> chamado pelo meta-webhook a cada mensagem recebida
 //  2) tick     -> chamado pelo cron (wa-flow-scheduler) para nós de espera / inatividade
-import { createClient } from "npm:@supabase/supabase-js@2.49.1";
+import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
 const META_API_VERSION = Deno.env.get("META_API_VERSION") ?? "v25.0";
