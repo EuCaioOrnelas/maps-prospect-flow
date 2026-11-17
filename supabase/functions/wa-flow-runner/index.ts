@@ -1134,10 +1134,6 @@ export async function run(ctx: ExecCtx, startNodeId: string | null) {
       }
 
       case "ai_agent": {
-        if (cfg.sdr_agent_id && cfg.sdr_completed) {
-          currentId = defaultTarget(edges, node.id);
-          break;
-        }
         if (cfg.sdr_agent_id) {
           if (ctx.send.channel !== "whatsapp" || !ctx.send.connectionId || !ctx.send.convId) {
             await persist(execution.id, { status: "failed", last_error: "SDR requer uma conversa WhatsApp válida" });

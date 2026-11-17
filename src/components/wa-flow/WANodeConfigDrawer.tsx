@@ -3191,6 +3191,7 @@ function FlowButtonPicker({
 export function WANodeConfigDrawer({ open, onOpenChange, node, onUpdate, onDelete, entryApiType = "evolution", entryConfig = {}, allNodes, allEdges }: Props) {
   const { user } = useAuth();
   const { agents: sdrAgents, loading: sdrLoading } = useSDRAgents();
+  const sdrConnectionId = entryConfig.waba_connection_id || String(entryConfig.whatsapp_number_id || "").replace(/^(meta|evolution|evo):/, "");
   const [config, setConfig] = useState<any>({});
   const [label, setLabel] = useState("");
 
@@ -3207,7 +3208,7 @@ export function WANodeConfigDrawer({ open, onOpenChange, node, onUpdate, onDelet
   }, [node.id]);
 
   const handleSave = async () => {
-    if (node.type === "sdr" && !sdrAgents.some((agent) => agent.id === config.sdr_agent_id && agent.status === "active" && agent.whatsapp_number_ids.includes(entryConfig.whatsapp_number_id))) {
+    if (node.type === "sdr" && !sdrAgents.some((agent) => agent.id === config.sdr_agent_id && agent.status === "active" && agent.whatsapp_number_ids.includes(sdrConnectionId))) {
       toast.error("Selecione um SDR ativo vinculado ao número da entrada");
       return;
     }
@@ -3872,12 +3873,12 @@ export function WANodeConfigDrawer({ open, onOpenChange, node, onUpdate, onDelet
               }}>
                 <SelectTrigger disabled={sdrLoading}><SelectValue placeholder="Selecione um SDR" /></SelectTrigger>
                 <SelectContent>
-                  {sdrAgents.filter((agent) => agent.status === "active" && agent.whatsapp_number_ids.includes(entryConfig.whatsapp_number_id)).map((agent) => (
+                  {sdrAgents.filter((agent) => agent.status === "active" && agent.whatsapp_number_ids.includes(sdrConnectionId)).map((agent) => (
                     <SelectItem key={agent.id} value={agent.id}>{agent.name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              {!sdrLoading && !sdrAgents.some((agent) => agent.status === "active" && agent.whatsapp_number_ids.includes(entryConfig.whatsapp_number_id)) && (
+              {!sdrLoading && !sdrAgents.some((agent) => agent.status === "active" && agent.whatsapp_number_ids.includes(sdrConnectionId)) && (
                 <p className="text-sm text-muted-foreground">Nenhum SDR ativo para o número selecionado.</p>
               )}
             </div>
