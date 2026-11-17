@@ -88,6 +88,7 @@ import type { Node, Edge } from "@xyflow/react";
 import { cn } from "@/lib/utils";
 import googleLogo from "@/assets/icons/google-g-sm.png";
 import { useAccountMembers } from "@/hooks/useAccountMembers";
+import { useSDRAgents } from "@/hooks/useSDRAgents";
 import { useAccountAvailabilities, STATUS_LABEL } from "@/hooks/useMemberAvailability";
 
 
@@ -3189,6 +3190,7 @@ function FlowButtonPicker({
 
 export function WANodeConfigDrawer({ open, onOpenChange, node, onUpdate, onDelete, entryApiType = "evolution", entryConfig = {}, allNodes, allEdges }: Props) {
   const { user } = useAuth();
+  const { agents: sdrAgents, loading: sdrLoading } = useSDRAgents();
   const [config, setConfig] = useState<any>({});
   const [label, setLabel] = useState("");
 
@@ -3205,6 +3207,10 @@ export function WANodeConfigDrawer({ open, onOpenChange, node, onUpdate, onDelet
   }, [node.id]);
 
   const handleSave = async () => {
+    if (node.type === "sdr" && !sdrAgents.some((agent) => agent.id === config.sdr_agent_id && agent.status === "active" && agent.whatsapp_number_ids.includes(entryConfig.whatsapp_number_id))) {
+      toast.error("Selecione um SDR ativo vinculado ao número da entrada");
+      return;
+    }
     // Validate A/B test sum
     if (node.type === "ab_test") {
       const total = (config.variants || []).reduce((s: number, v: any) => s + (parseFloat(v.weight) || 0), 0);
@@ -3857,6 +3863,25 @@ export function WANodeConfigDrawer({ open, onOpenChange, node, onUpdate, onDelet
           )}
 
           {/* ===== AI AGENT NODE ===== */}
+          {node.type === "sdr" && (
+            <div className="space-y-3">
+              <Label>SDR Inteligente</Label>
+              <Select value={config.sdr_agent_id || ""} onValueChange={(id) => {
+                const agent = sdrAgents.find((item) => item.id === id);
+                setConfig((previous: any) => ({ ...previous, sdr_agent_id: id, sdr_name: agent?.name || "" }));
+              }}>
+                <SelectTrigger disabled={sdrLoading}><SelectValue placeholder="Selecione um SDR" /></SelectTrigger>
+                <SelectContent>
+                  {sdrAgents.filter((agent) => agent.status === "active" && agent.whatsapp_number_ids.includes(entryConfig.whatsapp_number_id)).map((agent) => (
+                    <SelectItem key={agent.id} value={agent.id}>{agent.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {!sdrLoading && !sdrAgents.some((agent) => agent.status === "active" && agent.whatsapp_number_ids.includes(entryConfig.whatsapp_number_id)) && (
+                <p className="text-sm text-muted-foreground">Nenhum SDR ativo para o número selecionado.</p>
+              )}
+            </div>
+          )}
           {node.type === "ai_agent" && (
             <>
               <AIAgentConfig config={config} updateConfig={updateConfig} renderInfoBanner={renderInfoBanner} renderApiIndicator={renderApiIndicator} />

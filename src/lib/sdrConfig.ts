@@ -85,8 +85,8 @@ export const SDR_ACTIVATION_TRIGGERS: { id: string; label: string; hint: string 
   },
   {
     id: "after_flow",
-    label: "Depois de um fluxo",
-    hint: "Entra quando uma automação termina e o lead continua respondendo",
+    label: "Somente por fluxos",
+    hint: "Ativado exclusivamente pelo bloco SDR Inteligente de um fluxo",
   },
 ];
 

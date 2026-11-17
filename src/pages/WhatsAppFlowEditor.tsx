@@ -40,6 +40,7 @@ import { WAActionNode } from "@/components/wa-flow/nodes/WAActionNode";
 import { WAHandoffNode } from "@/components/wa-flow/nodes/WAHandoffNode";
 import { WAEndNode } from "@/components/wa-flow/nodes/WAEndNode";
 import { WAAgentNode } from "@/components/wa-flow/nodes/WAAgentNode";
+import { WASdrNode } from "@/components/wa-flow/nodes/WASdrNode";
 import { WAABTestNode } from "@/components/wa-flow/nodes/WAABTestNode";
 import { WARandomSplitNode } from "@/components/wa-flow/nodes/WARandomSplitNode";
 import { WAGoogleSheetsNode } from "@/components/wa-flow/nodes/WAGoogleSheetsNode";
@@ -117,6 +118,7 @@ const nodeTypes = {
   handoff: WAHandoffNode,
   end: WAEndNode,
   ai_agent: WAAgentNode,
+  sdr: WASdrNode,
   ab_test: WAABTestNode,
   random_split: WARandomSplitNode,
   google_sheets: WAGoogleSheetsNode,
@@ -167,6 +169,7 @@ const sidebarCategories = [
     label: "Inteligência",
     items: [
       { type: "ai_agent", icon: Bot, label: "Agente IA", desc: "IA responde e direciona", color: COLOR_AI, iconImg: openaiIcon },
+      { type: "sdr", icon: Bot, label: "SDR Inteligente", desc: "Atendimento comercial", color: COLOR_AI },
     ],
   },
   {
@@ -466,7 +469,7 @@ export default function WhatsAppFlowEditor() {
       const nameMap: Record<string, string> = {
         entry: "Gatilho", message: "Mensagem", buttons: "Botões",
         condition: "Condição", wait: "Espera", action: "Ação",
-        handoff: "Humano", end: "Encerramento", ai_agent: "Agente IA",
+        handoff: "Humano", end: "Encerramento", ai_agent: "Agente IA", sdr: "SDR Inteligente",
         ab_test: "Teste A/B", random_split: "Random Split",
         google_sheets: "Google Sheets", google_calendar: "Google Agenda", gmail: "Gmail",
         data_collect: "Coleta de Dados", rating: "Avaliação",
@@ -638,6 +641,9 @@ export default function WhatsAppFlowEditor() {
       // Extract entry node config for flow-level metadata
       const entryNode = nodes.find((n) => n.type === "entry");
       const entryCfg = entryNode ? (entryNode.data as any).config || {} : {};
+      if (nodes.some((n) => n.type === "sdr" && !(n.data as any).config?.sdr_agent_id)) {
+        throw new Error("Selecione um SDR em cada bloco SDR Inteligente");
+      }
 
       const { error: flowErr } = await supabase.from("wa_automation_flows").update({
         name: flowName,
@@ -1062,7 +1068,7 @@ export default function WhatsAppFlowEditor() {
               ig_send_dm: "Enviar Direct", ig_reply_comment: "Responder comentário",
               message: "Mensagem", buttons: "Botões",
               condition: "Condição", wait: "Espera", action: "Ação",
-              handoff: "Humano", end: "Encerramento", ai_agent: "Agente IA",
+              handoff: "Humano", end: "Encerramento", ai_agent: "Agente IA", sdr: "SDR Inteligente",
               ab_test: "Teste A/B", random_split: "Random Split",
               data_collect: "Coleta de Dados",
               google_sheets: "Google Sheets", google_calendar: "Google Agenda", gmail: "Gmail",
