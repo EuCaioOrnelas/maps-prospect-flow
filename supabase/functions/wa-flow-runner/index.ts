@@ -1277,7 +1277,7 @@ export async function run(ctx: ExecCtx, startNodeId: string | null) {
           const maxRetries = Number(cfg.max_retries ?? 2);
           const msg = interpolate(cfg.error_message || "Não entendi sua resposta. Pode enviar novamente?", runtime.vars);
           if (attempts <= maxRetries) {
-            runtime.vars[retryKey] = attempts;
+            runtime.vars[retryKey] = String(attempts);
             if (msg) await sendText(ctx.send, msg);
             execution.awaiting_node_id = node.id;
             await persist(execution.id, {
