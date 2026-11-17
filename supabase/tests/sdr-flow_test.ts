@@ -72,7 +72,7 @@ function reset() {
     if (url.pathname.endsWith("/sdr_sessions")) {
       if (method === "PATCH") session = { ...session, ...body };
       const filter = url.searchParams.get("agent_id");
-      if (filter === "eq.second") return respond([{ ...session, id: "second-session", agent_id: "second" }]);
+      if (filter === "eq.second") return respond([{ ...session, id: "second-session", agent_id: "second", status: "active" }]);
       return respond([session]);
     }
     return respond([]);
