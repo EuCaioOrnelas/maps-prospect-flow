@@ -471,7 +471,14 @@ export function WAFlowTestDialog({
           break;
         }
 
+        case "sdr":
         case "ai_agent": {
+          if (config.sdr_agent_id || node.type === "sdr") {
+            appendMessage({ direction: "event", content: `SDR ${config.sdr_name || "Inteligente"}: chegada ao bloco com ${Object.keys(vars).length} dados coletados. Prévia sem envio real.` });
+            setAwaitingNodeId(node.id);
+            currentNodeId = null;
+            break;
+          }
           if (!runtimeRef.current.hasFreshUserInput) {
             setAwaitingNodeId(node.id);
             currentNodeId = null;
