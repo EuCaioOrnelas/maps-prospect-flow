@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2.49.1";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const META_API_VERSION = Deno.env.get("META_API_VERSION") ?? "v25.0";
 const MESSAGE_PREFIX = "enc:v1:";
