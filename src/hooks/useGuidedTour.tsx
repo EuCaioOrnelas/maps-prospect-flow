@@ -691,14 +691,20 @@ export function GuidedTourProvider({ children }: { children: ReactNode }) {
       }
       if (cancelled) return;
 
-      // Mark started + persist BEFORE firing so refresh mid-tour doesn't restart it.
+      // Só marca como iniciado quando o guia realmente abrir. Antes, a marca
+      // era gravada antes da abertura: se a tela mudasse nesse intervalo
+      // (onboarding pulado, troca de senha, redirecionamento), o guia nunca
+      // mais aparecia para o usuário novo.
       startedRef.current = true;
-      localStorage.setItem(LS_KEY, "1");
       // tour_completed_at is written by persistCompletion only when finished.
       // Starting the guide is not completion and must not enable updates.
 
       window.setTimeout(() => {
-        if (cancelled || window.location.pathname !== "/dashboard") return;
+        if (window.location.pathname !== "/dashboard") {
+          startedRef.current = false; // tenta de novo na próxima visita ao painel
+          return;
+        }
+        localStorage.setItem(LS_KEY, "1");
         setCurrentStepIndex(0);
         setIsActive(true);
       }, 300);

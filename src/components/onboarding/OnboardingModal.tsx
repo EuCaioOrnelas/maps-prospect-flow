@@ -117,14 +117,18 @@ export function OnboardingModal({ isOpen, onClose }: OnboardingModalProps) {
     
     setLoading(true);
     try {
-      await supabase.from('user_onboarding').insert({
+      // upsert: contas criadas pelo admin ou com registro parcial não podem
+      // falhar em silêncio, senão o guia do painel nunca é liberado.
+      const { error } = await supabase.from('user_onboarding').upsert({
         user_id: user.id,
         user_profile: "skipped",
         service_types: [],
         main_objective: "skipped",
         team_size: "skipped",
-        skipped: true
-      });
+        skipped: true,
+        completed_at: new Date().toISOString(),
+      }, { onConflict: 'user_id' });
+      if (error) throw error;
       
       await trackEvent('onboarding_skipped');
       onClose();
