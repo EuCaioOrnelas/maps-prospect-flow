@@ -1435,7 +1435,9 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
             <CardMultiSelect
               values={draft.triggers.activation}
               onToggle={(id) =>
-                patch("triggers", { activation: toggleArray(draft.triggers.activation, id) })
+                patch("triggers", { activation: id === "after_flow"
+                  ? (draft.triggers.activation.includes(id) ? [] : [id])
+                  : toggleArray(draft.triggers.activation.filter((value) => value !== "after_flow"), id) })
               }
               options={SDR_ACTIVATION_TRIGGERS}
             />
