@@ -18,3 +18,8 @@
 # Organização do SDR
 - [x] Reunir criptografia e regras de sessão no index do sdr-dispatch, removendo arquivos auxiliares e mantendo testes fora da pasta da função.
 - [x] Executar testes de regressão e publicar somente sdr-dispatch: 11 testes aprovados, envio simulado e interrupção por pausa conferidos; função publicada rejeitou chamada não autorizada (401), sem envio real de WhatsApp.
+
+# SDR nos fluxos
+- [ ] Adicionar card e seleção de SDR na categoria Inteligência.
+- [ ] Transferir contexto no nó atingido, preservar chamadas por abordagem e restringir modo exclusivo a fluxos.
+- [ ] Auditar isolamento, concorrência e continuidade; executar regressões e documentar publicação.
