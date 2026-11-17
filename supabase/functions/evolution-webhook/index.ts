@@ -488,10 +488,11 @@ Deno.serve(async (req) => {
               incoming_text: parsed.text || "",
               conversation_id: conversation.id,
             }),
-          }).then(async (r) => { if (!r.ok) console.error("[evolution-webhook] wa-flow-runner", r.status, await r.text()); })
+          }).then(async (r) => { if (!r.ok) console.error("[evolution-webhook] wa-flow-runner", r.status, await r.text());
+            else { const result = await r.json(); return !!(result.started || result.resumed || result.busy); } })
             .catch((e) => console.error("[evolution-webhook] wa-flow-runner", e));
           // @ts-ignore EdgeRuntime disponível no runtime Supabase
-          if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(flowCall); else await flowCall;
+          if (await flowCall) continue;
         } catch (e) {
           console.error("[evolution-webhook] flow error", e);
         }
