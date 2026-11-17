@@ -169,7 +169,7 @@ const sidebarCategories = [
     label: "Inteligência",
     items: [
       { type: "ai_agent", icon: Bot, label: "Agente IA", desc: "IA responde e direciona", color: COLOR_AI, iconImg: openaiIcon },
-      { type: "sdr", icon: Bot, label: "SDR Inteligente", desc: "Atendimento comercial", color: COLOR_AI },
+      { type: "sdr", icon: Bot, label: "SDR Inteligente", desc: "Atendimento comercial", color: "text-primary bg-muted" },
     ],
   },
   {
@@ -810,7 +810,7 @@ export default function WhatsAppFlowEditor() {
   return (
     <div className="wa-flow-editor h-screen flex flex-col bg-background">
       {/* Top bar */}
-      <div className="h-14 border-b border-border bg-card flex items-center px-4 gap-2 shrink-0">
+      <div className="min-h-14 border-b border-border bg-card flex flex-wrap items-center px-2 py-2 gap-2 shrink-0 sm:flex-nowrap sm:px-4">
         <Button variant="ghost" size="icon" onClick={handleBackNavigation} className="h-9 w-9">
           <ArrowLeft size={18} />
         </Button>
@@ -818,7 +818,7 @@ export default function WhatsAppFlowEditor() {
         <Input
           value={flowName}
           onChange={(e) => { setFlowName(e.target.value); setHasChanges(true); }}
-          className="max-w-[220px] h-9 text-sm font-medium bg-transparent border-transparent hover:border-border focus:border-border"
+          className="w-40 sm:w-auto max-w-[220px] h-9 text-sm font-medium bg-transparent border-transparent hover:border-border focus:border-border"
         />
         <div className="h-9 flex items-center gap-1.5 px-3 rounded-full border border-input bg-background text-sm font-medium text-foreground shrink-0" title="Canal ativo">
           <MessageSquare size={14} className="text-primary" />
