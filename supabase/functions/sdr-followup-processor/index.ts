@@ -188,6 +188,8 @@ Deno.serve(async (req) => {
       await backend.from("sdr_sessions").update({ next_followup_at: null }).eq("id", session.id);
       await backend.from("sdr_eligibility_log").insert({
         owner_user_id: session.owner_user_id,
+        agent_id: session.agent_id,
+        session_id: session.id,
         agent_id: agent.id,
         phone: session.phone,
         lead_id: session.lead_id ?? null,

@@ -1,5 +1,25 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { z } from "npm:zod@3";
+
+const DispatchBody = z.object({
+  owner_user_id: z.string().min(1).max(100), user_id: z.string().min(1).max(100).optional(),
+  waba_connection_id: z.string().min(1).max(100), conversation_id: z.string().min(1).max(100).optional().nullable(),
+  contact_phone: z.string().regex(/^\d{8,15}$/), contact_name: z.string().max(255).optional().nullable(),
+  message: z.string().max(16000).optional().nullable(), message_type: z.string().max(40).optional(),
+  media_ref: z.string().max(4000).optional().nullable(), media_mime: z.string().max(100).optional().nullable(),
+  phone_number_id: z.string().max(100).optional().nullable(),
+  trigger_type: z.enum(["inbound", "flow", "followup", "queued_inbound", "prospect", "reactivate"]).default("inbound"),
+  agent_id: z.string().max(100).optional(), session_id: z.string().max(100).optional(),
+  flow_execution_id: z.string().max(100).optional(), flow_node_id: z.string().max(100).optional(),
+});
+
+export function activationAllowed(activation: string[], trigger: string, flowSession: boolean): boolean {
+  if (trigger === "flow") return true;
+  if (activation.includes("after_flow")) return flowSession && ["inbound", "followup", "queued_inbound"].includes(trigger);
+  if (flowSession && trigger === "inbound") return true;
+  return trigger !== "inbound" || activation.includes("inbound_all") || activation.includes("first_only");
+}
 
 // Message protection and session rules stay in this deployable entrypoint.
 const PREFIX = "enc:v1:";
@@ -149,12 +169,13 @@ export async function handleDispatch(req: Request): Promise<Response> {
   const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
 
   try {
-    const body = await req.json();
+    const parsed = DispatchBody.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return json({ error: "Dados de chamada do SDR inválidos" }, 400);
+    const body = parsed.data;
     const {
       owner_user_id,
       user_id,
       waba_connection_id,
-      phone_number_id,
       conversation_id,
       contact_phone,
       contact_name,
@@ -164,6 +185,46 @@ export async function handleDispatch(req: Request): Promise<Response> {
       media_mime,
       trigger_type = "inbound",
     } = body || {};
+
+    const { data: connection, error: connectionError } = await supabase.from("user_waba_connections")
+      .select("access_token, phone_number_id, provider, evolution_instance_name, owner_user_id, user_id, status")
+      .eq("id", waba_connection_id).maybeSingle();
+    if (connectionError || !connection || (connection.owner_user_id || connection.user_id) !== owner_user_id) {
+      return json({ error: "Conexão não pertence à conta" }, 403);
+    }
+    const phone_number_id = connection.phone_number_id;
+    if (user_id && user_id !== owner_user_id) {
+      const { data: member } = await supabase.from("profiles").select("parent_owner_id").eq("id", user_id).maybeSingle();
+      if (member?.parent_owner_id !== owner_user_id) return json({ error: "Usuário não pertence à conta" }, 403);
+    }
+    if (conversation_id) {
+      const { data: conversation } = await supabase.from("chat_conversations")
+        .select("owner_user_id,waba_connection_id,contact_phone").eq("id", conversation_id).maybeSingle();
+      if (!conversation || conversation.owner_user_id !== owner_user_id || conversation.waba_connection_id !== waba_connection_id ||
+          String(conversation.contact_phone).replace(/\D/g, "") !== contact_phone) {
+        return json({ error: "Conversa não pertence à conta ou ao contato" }, 403);
+      }
+    }
+    let flowContext: Record<string, unknown> | null = null;
+    if (trigger_type === "flow") {
+      if (!body.agent_id || !body.flow_execution_id || !body.flow_node_id) return json({ error: "Chamada de fluxo incompleta" }, 400);
+      const { data: execution } = await supabase.from("wa_flow_executions").select("*").eq("id", body.flow_execution_id).maybeSingle();
+      const { data: node } = await supabase.from("wa_flow_nodes").select("flow_id,node_type,config").eq("id", body.flow_node_id).maybeSingle();
+      const { data: flow } = execution ? await supabase.from("wa_automation_flows").select("owner_user_id,user_id,waba_connection_id").eq("id", execution.flow_id).maybeSingle() : { data: null };
+      if (!execution || !node || !flow || execution.owner_user_id !== owner_user_id || (flow.owner_user_id || flow.user_id) !== owner_user_id ||
+          flow.waba_connection_id !== waba_connection_id || execution.channel !== "whatsapp" || execution.status !== "running" ||
+          String(execution.lead_phone).replace(/\D/g, "") !== contact_phone || execution.current_node_id !== body.flow_node_id ||
+          node.flow_id !== execution.flow_id || !["ai_agent", "sdr"].includes(node.node_type) || node.config?.sdr_agent_id !== body.agent_id) {
+        return json({ error: "O fluxo não chegou a este SDR ou os dados não pertencem à conta" }, 403);
+      }
+      flowContext = { execution_id: execution.id, node_id: body.flow_node_id, flow_id: execution.flow_id,
+        collected: execution.collected_data || {}, entry: execution.entry_data || {}, history: execution.node_history || [] };
+    } else {
+      const { data: activeFlow, error: flowError } = await supabase.from("wa_flow_executions").select("id")
+        .eq("owner_user_id", owner_user_id).eq("channel", "whatsapp").eq("lead_phone", contact_phone)
+        .in("status", ["active", "running", "waiting", "awaiting_input"]).limit(1).maybeSingle();
+      if (flowError || activeFlow) return json({ skipped: "fluxo em andamento controla a conversa", sent: 0 });
+    }
 
     // Mensagem de voz do lead: transcreve o áudio para o cérebro do SDR entender e responder
     let inboundMessage: string = message || "";
@@ -267,9 +328,13 @@ export async function handleDispatch(req: Request): Promise<Response> {
 
     if (agentsError) throw new Error(`Não foi possível consultar o SDR: ${agentsError.message}`);
 
-    const agent = (agents || []).find((a: any) =>
-      (a.whatsapp_number_ids || []).includes(waba_connection_id)
-    );
+    const { data: routedSession } = await supabase.from("sdr_sessions").select("*")
+      .eq("owner_user_id", owner_user_id).eq("waba_connection_id", waba_connection_id).eq("phone", contact_phone)
+      .in("status", ["active", "follow_up"])
+      .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+    const selectedId = body.agent_id || routedSession?.agent_id;
+    const agent = (agents || []).find((a: any) => (a.whatsapp_number_ids || []).includes(waba_connection_id) &&
+      (selectedId ? a.id === selectedId : activationAllowed(a.triggers?.activation || ["inbound_all"], trigger_type, false)));
     if (!agent) {
       console.log(`[sdr-dispatch] nenhum SDR ativo vinculado à conexão ${waba_connection_id}`);
       return json({ skipped: "nenhum SDR ativo para este número" });
@@ -368,7 +433,8 @@ export async function handleDispatch(req: Request): Promise<Response> {
 
 
     const activation: string[] = Array.isArray(agent.triggers?.activation) ? agent.triggers.activation : ["inbound_all"];
-    if (trigger_type === "inbound" && !activation.includes("inbound_all") && !activation.includes("first_only")) {
+    const flowSession = Boolean(routedSession?.agent_id === agent.id && routedSession?.memory?.flow_context);
+    if (!activationAllowed(activation, trigger_type, flowSession)) {
       return json({ skipped: "gatilho inbound não habilitado" });
     }
     if (trigger_type === "followup" && agent.triggers?.outbound_followup === false) {
@@ -386,10 +452,14 @@ export async function handleDispatch(req: Request): Promise<Response> {
       .from("sdr_sessions")
       .select("*")
       .eq("agent_id", agent.id)
-      .ilike("phone", `%${tail}`)
+      .eq("owner_user_id", owner_user_id)
+      .eq("waba_connection_id", waba_connection_id)
+      .eq("phone", contact_phone)
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
+
+    if (body.session_id && session?.id !== body.session_id) return json({ error: "Sessão inválida para o SDR selecionado" }, 403);
 
     if (session && !canResumeSession(session, agent.objective)) {
       return json({ skipped: "sessão encerrada ou sob atendimento humano", sent: 0 });
@@ -436,6 +506,13 @@ export async function handleDispatch(req: Request): Promise<Response> {
       session = updated ?? session;
     }
 
+    if (flowContext) {
+      const memory = { ...(session.memory || {}), flow_context: flowContext };
+      const { error: contextError } = await supabase.from("sdr_sessions").update({ memory }).eq("id", session.id);
+      if (contextError) throw contextError;
+      session.memory = memory;
+    }
+
     if (!isWithinSchedule(agent.schedule)) {
       if (agent.schedule?.queue_outside_hours && session?.id && trigger_type === "inbound") {
         const resumeAt = nextScheduleOpening(agent.schedule);
@@ -452,7 +529,7 @@ export async function handleDispatch(req: Request): Promise<Response> {
     }
 
 
-    if (trigger_type === "inbound" && firstContactOnly(activation, session?.replies_received ?? 0)) {
+    if (trigger_type === "inbound" && !flowSession && firstContactOnly(activation, session?.replies_received ?? 0)) {
       return json({ skipped: "gatilho configurado apenas para o primeiro contato" });
     }
 
@@ -482,6 +559,7 @@ export async function handleDispatch(req: Request): Promise<Response> {
       phone: contact_phone,
       contact_name: contact_name || null,
       whatsapp_profile_name: contact_name || null,
+      flow_context: flowContext || session.memory?.flow_context || null,
     };
     try {
       const { data: lead } = await supabase
@@ -599,12 +677,6 @@ export async function handleDispatch(req: Request): Promise<Response> {
     }
 
     // 6) Envio pelo WhatsApp (Meta Cloud API)
-    const { data: connection } = await supabase
-      .from("user_waba_connections")
-      .select("access_token, phone_number_id, provider, evolution_instance_name")
-      .eq("id", waba_connection_id)
-      .maybeSingle();
-
     const isEvolution = connection?.provider === "evolution";
     if (!connection || (!isEvolution && !connection.access_token)) {
       return json({ error: "Conexão WhatsApp não encontrada" }, 404);
