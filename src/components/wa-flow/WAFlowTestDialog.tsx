@@ -1077,15 +1077,15 @@ export function WAFlowTestDialog({
 
 
         {listPopup && (
-          <div className="absolute inset-0 z-50 flex items-end justify-center bg-black/40 animate-in fade-in-0 duration-200">
-            <div className="w-full max-w-md bg-card rounded-t-2xl border-t border-border shadow-2xl animate-in slide-in-from-bottom-4 duration-300 max-h-[60%] flex flex-col">
+          <div className="absolute inset-0 z-50 flex items-center justify-center p-4 bg-black/70 animate-in fade-in-0 duration-200" onClick={() => setListPopup(null)}>
+            <div className="w-full max-w-md bg-card rounded-2xl border border-border shadow-lg animate-in zoom-in-95 duration-200 max-h-full min-h-0 flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center justify-between p-4 border-b border-border">
                 <h3 className="text-sm font-semibold text-foreground">{listPopup.title}</h3>
                 <button type="button" onClick={() => setListPopup(null)} className="p-1 rounded-lg hover:bg-muted transition-colors">
                   <X className="h-4 w-4 text-muted-foreground" />
                 </button>
               </div>
-              <div className="flex-1 overflow-y-auto p-2 space-y-1">
+              <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
                 {listPopup.choices.map((choice) => (
                   <button
                     key={choice.id}
