@@ -1190,7 +1190,13 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
   };
 
   const StepIcon = STEPS[step - 1].icon;
-  const stepDef = isSupport && step === 7
+  const stepDef = isSupport && step === 1
+    ? { ...STEPS[0], headline: "Qual o objetivo do atendimento?", subtitle: "Descreva como o agente deve ajudar as empresas em cada conversa." }
+    : isSupport && step === 5
+      ? { ...STEPS[4], headline: "Como conduzir o atendimento?", subtitle: "Defina as prioridades para entender o problema, orientar e encaminhar à equipe." }
+    : isSupport && step === 8
+      ? { ...STEPS[7], headline: "Quais orientações ele deve seguir?", subtitle: "Políticas de atendimento, informações complementares e links de apoio." }
+    : isSupport && step === 7
     ? { ...STEPS[6], title: "Perguntas e respostas", headline: "Como ajudar seus contatos?", subtitle: "Perguntas e respostas oficiais são opcionais." }
     : isSupport && step === 9
       ? { ...STEPS[8], headline: "Quando concluir o atendimento?", subtitle: "Defina a resolução, retomadas opcionais e o destino no CRM." }
