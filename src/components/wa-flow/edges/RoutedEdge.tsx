@@ -1,96 +1,31 @@
-import {
-  BaseEdge,
-  EdgeLabelRenderer,
-  getBezierPath,
-  useReactFlow,
-  type EdgeProps,
-} from "@xyflow/react";
+import { useMemo } from "react";
+import { BaseEdge, EdgeLabelRenderer, useNodes, Position, type EdgeProps } from "@xyflow/react";
+import { routeFlowLine, roundedFlowPath } from "@/lib/flowCanvas";
 
-/**
- * Bezier edge (default wavy style). When the target is positioned such that
- * the natural bezier curve would cross back through the SOURCE node itself
- * (e.g. a condition's "false" branch returning to an earlier button on the
- * same card), we route the path around the source node so the line never
- * passes through its own card. Other cards may still be crossed normally.
- */
+const offset = (x: number, y: number, position: Position, distance: number) => ({
+  x: x + (position === Position.Right ? distance : position === Position.Left ? -distance : 0),
+  y: y + (position === Position.Bottom ? distance : position === Position.Top ? -distance : 0),
+});
+
 export function RoutedEdge(props: EdgeProps) {
-  const {
-    id,
-    source,
-    target,
-    sourceX,
-    sourceY,
-    targetX,
-    targetY,
-    sourcePosition,
-    targetPosition,
-    label,
-    markerEnd,
-    style,
-    selected,
-  } = props;
-
-  const { getNode } = useReactFlow();
-  const sourceNode = getNode(source);
-
-  const isSelfLoop = source === target;
-
-  // Detect when the edge would loop back through its own source card.
-  // Source handles are on the right; if the target handle is to the left of
-  // (or above) the source handle, the bezier would cut through the source.
-  const sourceBox = sourceNode
-    ? {
-        x: sourceNode.position.x,
-        y: sourceNode.position.y,
-        w: (sourceNode.measured?.width ?? sourceNode.width ?? 280) as number,
-        h: (sourceNode.measured?.height ?? sourceNode.height ?? 120) as number,
-      }
-    : null;
-
-  const crossesSource =
-    !isSelfLoop &&
-    sourceBox != null &&
-    targetX < sourceBox.x + sourceBox.w - 8; // target handle is left of source card right edge
-
-  let edgePath: string;
-  let labelX: number;
-  let labelY: number;
-
-  if (isSelfLoop || crossesSource) {
-    const OFFSET_X = 40;
-    const OFFSET_Y = 30;
-    const boxTop = sourceBox?.y ?? Math.min(sourceY, targetY);
-    const boxBottom = sourceBox ? sourceBox.y + sourceBox.h : Math.max(sourceY, targetY);
-    const boxCenterY = (boxTop + boxBottom) / 2;
-
-    // Pick the shorter side: route below if the source handle sits in the
-    // lower half of the card, otherwise route above.
-    const routeBelow = sourceY >= boxCenterY;
-
-    const rightX = sourceBox
-      ? Math.max(sourceX, sourceBox.x + sourceBox.w) + OFFSET_X
-      : Math.max(sourceX, targetX) + OFFSET_X;
-    const leftX = sourceBox
-      ? Math.min(sourceX, targetX, sourceBox.x) - OFFSET_X
-      : Math.min(sourceX, targetX) - OFFSET_X;
-    const railY = routeBelow ? boxBottom + OFFSET_Y : boxTop - OFFSET_Y;
-
-    edgePath = `M ${sourceX},${sourceY} C ${rightX},${sourceY} ${rightX},${railY} ${(rightX + leftX) / 2},${railY} C ${leftX},${railY} ${leftX},${targetY} ${targetX},${targetY}`;
-    labelX = (rightX + leftX) / 2;
-    labelY = railY;
-  } else {
-    const [path, lx, ly] = getBezierPath({
-      sourceX,
-      sourceY,
-      targetX,
-      targetY,
-      sourcePosition,
-      targetPosition,
-    });
-    edgePath = path;
-    labelX = lx;
-    labelY = ly;
-  }
+  const { id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, markerEnd, style, selected } = props;
+  // Reactive measurements include unrelated cards: moving any obstacle reroutes the connection.
+  const nodes = useNodes();
+  const route = useMemo(() => {
+    const start = offset(sourceX, sourceY, sourcePosition, 28);
+    const end = offset(targetX, targetY, targetPosition, 28);
+    const cards = nodes.filter(n => !n.hidden).map(n => ({
+      x: n.position.x, y: n.position.y,
+      width: n.measured?.width ?? n.width ?? 280,
+      height: n.measured?.height ?? n.height ?? 120,
+    }));
+    const middle = routeFlowLine(start, end, cards);
+    // Overlapping cards can block an endpoint; retain a predictable orthogonal path.
+    const fallback = [start, { x: start.x, y: Math.min(...cards.map(c => c.y), start.y, end.y) - 40 },
+      { x: end.x, y: Math.min(...cards.map(c => c.y), start.y, end.y) - 40 }, end];
+    return roundedFlowPath([{ x: sourceX, y: sourceY }, ...(middle ?? fallback), { x: targetX, y: targetY }]);
+  }, [nodes, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition]);
+  const edgePath = route.path, labelX = route.label.x, labelY = route.label.y;
 
   return (
     <>

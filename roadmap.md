@@ -1,4 +1,6 @@
 # Controle manual de acesso no usuário
+# Organização do canvas de fluxos
+- [x] Melhorar caminhos das linhas, seleção e cópia, foco dos atalhos e contraste da grade; 10 testes passaram e sessão temporária confirmou clique simples/duplo, botão direito, copiar/colar, desfazer e Ctrl+Z nativo no campo. Linha contornando card conferida no computador; renderização também conferida no celular.
 # Agentes Comercial e Suporte
 - [x] Adicionar escolha do tipo e adaptar criação com objetivo livre e FAQ opcional no suporte.
 - [x] Adaptar o raciocínio e a conclusão do suporte sem alterar o agente comercial existente.

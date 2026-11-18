@@ -23,7 +23,7 @@ import {
   ArrowLeft, Undo2, Redo2, Trash2, PlayCircle, PanelLeftOpen, PanelLeftClose,
   MessageSquare, ToggleLeft, GitBranch, Clock, Settings,
   HeadphonesIcon, CircleStop, Bot, ChevronDown, FlaskConical, Shuffle, Sheet, CalendarPlus, Mail, Database, BarChart3,
-  Save, AlertCircle, Loader2, Star, Timer, Zap,
+  Save, AlertCircle, Loader2, Star, Timer, Zap, Copy, ClipboardPaste, Pencil,
 } from "lucide-react";
 import gmailIcon from "@/assets/icons/gmail-sm.png";
 import sheetsIcon from "@/assets/icons/google-sheets-sm.png";
@@ -73,6 +73,7 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { WAFlowTestDialog } from "@/components/wa-flow/WAFlowTestDialog";
 import { FlowResultsDialog } from "@/components/wa-flow/FlowResultsDialog";
+import { isCanvasTextTarget } from "@/lib/flowCanvas";
 import { RoutedEdge } from "@/components/wa-flow/edges/RoutedEdge";
 
 const edgeTypes = {
@@ -129,7 +130,7 @@ const nodeTypes = {
 };
 
 const defaultEdgeOptions = {
-  animated: true,
+  animated: false,
   type: "routed" as const,
   style: { strokeWidth: 2, stroke: "hsl(var(--muted-foreground) / 0.45)", strokeLinecap: "round" as const },
 };
@@ -288,10 +289,8 @@ export default function WhatsAppFlowEditor() {
   const historyRef = useRef<HistoryEntry[]>([]);
   const historyIndexRef = useRef(-1);
   const [, forceHistoryRender] = useState(0);
-  const isUndoRedo = useRef(false);
 
   const pushHistory = useCallback((n: Node[], e: Edge[]) => {
-    if (isUndoRedo.current) { isUndoRedo.current = false; return; }
     const truncated = historyRef.current.slice(0, historyIndexRef.current + 1);
     const entry: HistoryEntry = { nodes: JSON.parse(JSON.stringify(n)), edges: JSON.parse(JSON.stringify(e)) };
     truncated.push(entry);
@@ -303,7 +302,6 @@ export default function WhatsAppFlowEditor() {
 
   const undo = useCallback(() => {
     if (historyIndexRef.current <= 0) return;
-    isUndoRedo.current = true;
     historyIndexRef.current -= 1;
     const prev = historyRef.current[historyIndexRef.current];
     setNodes(JSON.parse(JSON.stringify(prev.nodes)));
@@ -314,7 +312,6 @@ export default function WhatsAppFlowEditor() {
 
   const redo = useCallback(() => {
     if (historyIndexRef.current >= historyRef.current.length - 1) return;
-    isUndoRedo.current = true;
     historyIndexRef.current += 1;
     const next = historyRef.current[historyIndexRef.current];
     setNodes(JSON.parse(JSON.stringify(next.nodes)));
@@ -431,14 +428,42 @@ export default function WhatsAppFlowEditor() {
   const onNodeClick = useCallback((_: any, node: Node) => {
     setSelectedNode(node);
     setSelectedNodeIds(new Set([node.id]));
+    setContextMenu(null);
+  }, []);
+
+  const onNodeDoubleClick = useCallback((_: React.MouseEvent, node: Node) => {
+    setSelectedNode(node);
     setDrawerOpen(true);
     setContextMenu(null);
   }, []);
 
   const onNodeContextMenu = useCallback((event: React.MouseEvent, node: Node) => {
     event.preventDefault();
-    setContextMenu({ x: event.clientX, y: event.clientY, nodeId: node.id });
+    event.stopPropagation();
+    setSelectedNode(node);
+    setNodes(current => current.map(n => ({ ...n, selected: n.id === node.id })));
+    setContextMenu({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 200)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 220)), nodeId: node.id });
+  }, [setNodes]);
+
+  const copyNode = useCallback((nodeId: string) => {
+    const node = nodesRef.current.find(n => n.id === nodeId);
+    if (!node) return;
+    setClipboard(JSON.parse(JSON.stringify(node)));
+    setContextMenu(null);
+    toast.success("Bloco copiado");
   }, []);
+
+  const pasteNode = useCallback(() => {
+    if (!clipboard) return;
+    const newNode: Node = { ...JSON.parse(JSON.stringify(clipboard)), id: `temp-${crypto.randomUUID()}`, position: { x: clipboard.position.x + 60, y: clipboard.position.y + 60 }, selected: true };
+    const next = [...nodesRef.current.map(n => ({ ...n, selected: false })), newNode];
+    setNodes(next);
+    setSelectedNode(newNode);
+    pushHistory(next, edgesRef.current);
+    setHasChanges(true);
+    setContextMenu(null);
+    toast.success("Bloco colado");
+  }, [clipboard, setNodes, pushHistory]);
 
   const handleDuplicateNode = useCallback((nodeId: string) => {
     const node = nodes.find(n => n.id === nodeId);
@@ -736,14 +761,13 @@ export default function WhatsAppFlowEditor() {
   // Keyboard shortcuts
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      const isInput = target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable;
-
-      if ((e.metaKey || e.ctrlKey) && e.key === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
-      if ((e.metaKey || e.ctrlKey) && (e.key === "y" || (e.key === "z" && e.shiftKey))) { e.preventDefault(); redo(); }
-      if ((e.metaKey || e.ctrlKey) && e.key === "s") { e.preventDefault(); saveFlow.mutate(); }
-
-      if (isInput) return;
+      // Text fields keep native editing commands, including undo/redo and clipboard.
+      if (e.defaultPrevented || isCanvasTextTarget(e.target) || isCanvasTextTarget(document.activeElement)) return;
+      if (drawerOpen || editingEdge || testDialogOpen || resultsDialogOpen) return;
+      const key = e.key.toLowerCase();
+      if ((e.metaKey || e.ctrlKey) && key === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
+      if ((e.metaKey || e.ctrlKey) && (key === "y" || (key === "z" && e.shiftKey))) { e.preventDefault(); redo(); }
+      if ((e.metaKey || e.ctrlKey) && key === "s") { e.preventDefault(); saveFlow.mutate(); }
 
       // Delete/Backspace to delete selected node
       if ((e.key === "Delete" || e.key === "Backspace") && selectedNode && !drawerOpen) {
@@ -751,32 +775,16 @@ export default function WhatsAppFlowEditor() {
         handleDeleteNode(selectedNode.id);
       }
 
-      // Ctrl+C to copy
-      if ((e.metaKey || e.ctrlKey) && e.key === "c" && selectedNode) {
-        e.preventDefault();
-        setClipboard(JSON.parse(JSON.stringify(selectedNode)));
-        toast.success("Bloco copiado");
+      if ((e.metaKey || e.ctrlKey) && key === "c" && selectedNode) {
+        e.preventDefault(); copyNode(selectedNode.id);
       }
-
-      // Ctrl+V to paste
-      if ((e.metaKey || e.ctrlKey) && e.key === "v" && clipboard) {
-        e.preventDefault();
-        const newNode: Node = {
-          ...clipboard,
-          id: `temp-${Date.now()}`,
-          position: { x: clipboard.position.x + 50, y: clipboard.position.y + 50 },
-          selected: false,
-        };
-        const newNodes = [...nodes, newNode];
-        setNodes(newNodes);
-        pushHistory(newNodes, edges);
-        setHasChanges(true);
-        toast.success("Bloco colado");
+      if ((e.metaKey || e.ctrlKey) && key === "v" && clipboard) {
+        e.preventDefault(); pasteNode();
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [undo, redo, saveFlow, selectedNode, drawerOpen, clipboard, nodes, edges, handleDeleteNode, setNodes, pushHistory]);
+  }, [undo, redo, saveFlow, selectedNode, drawerOpen, clipboard, editingEdge, testDialogOpen, resultsDialogOpen, handleDeleteNode, copyNode, pasteNode]);
 
   const handleBackNavigation = useCallback(() => {
     if (hasChanges) {
@@ -1114,6 +1122,7 @@ export default function WhatsAppFlowEditor() {
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
             onNodeClick={onNodeClick}
+            onNodeDoubleClick={onNodeDoubleClick}
             onPaneClick={() => { setSelectedNode(null); setSelectedNodeIds(new Set()); setContextMenu(null); }}
             onNodeContextMenu={onNodeContextMenu}
             onEdgeClick={(_event, edge) => {
@@ -1129,16 +1138,21 @@ export default function WhatsAppFlowEditor() {
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             defaultEdgeOptions={defaultEdgeOptions}
+            zoomOnDoubleClick={false}
             fitView
             fitViewOptions={{ padding: 0.3 }}
             proOptions={{ hideAttribution: true }}
             className="bg-background"
           >
-            <Background color="hsl(var(--border) / 0.25)" gap={24} size={1} variant={"dots" as any} />
-            <Background id="grid" color="hsl(var(--border) / 0.08)" gap={24} variant={"lines" as any} />
+            <Background color="var(--flow-grid-dot)" gap={24} size={1} variant={"dots" as any} />
+            <Background id="grid" color="var(--flow-grid-line)" gap={24} variant={"lines" as any} />
             <Controls className="[&>button]:bg-card [&>button]:border-border [&>button]:text-foreground" />
           </ReactFlow>
-          <div className="absolute bottom-4 right-4 z-10 flex items-center rounded-lg border border-border bg-card p-1 shadow-sm">
+          <div className="absolute top-4 right-4 z-10 flex items-center rounded-lg border border-border bg-card p-1 shadow-sm">
+            <Button variant="ghost" size="icon" className="h-8 w-8" disabled={!selectedNode} title="Editar bloco" aria-label="Editar bloco" onClick={() => setDrawerOpen(true)}><Pencil size={15} /></Button>
+            <Button variant="ghost" size="icon" className="h-8 w-8" disabled={!selectedNode} title="Copiar bloco (Ctrl+C)" aria-label="Copiar bloco" onClick={() => { if (selectedNode) copyNode(selectedNode.id); }}><Copy size={15} /></Button>
+            <Button variant="ghost" size="icon" className="h-8 w-8" disabled={!clipboard} title="Colar bloco (Ctrl+V)" aria-label="Colar bloco" onClick={pasteNode}><ClipboardPaste size={15} /></Button>
+            <div className="h-5 w-px bg-border" />
             <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={undo} disabled={historyIndexRef.current <= 0} title="Desfazer (Ctrl+Z)">
               <Undo2 size={15} />
             </Button>
@@ -1255,20 +1269,11 @@ export default function WhatsAppFlowEditor() {
           style={{ top: contextMenu.y, left: contextMenu.x }}
           onClick={() => setContextMenu(null)}
         >
-          <button
-            className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-foreground hover:bg-muted transition-colors"
-            onClick={(e) => { e.stopPropagation(); handleDuplicateNode(contextMenu.nodeId); }}
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-            Duplicar bloco
-          </button>
-          <button
-            className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-destructive hover:bg-destructive/10 transition-colors"
-            onClick={(e) => { e.stopPropagation(); handleDeleteNode(contextMenu.nodeId); setContextMenu(null); }}
-          >
-            <Trash2 size={14} />
-            Excluir bloco
-          </button>
+          <Button variant="ghost" className="w-full justify-start gap-2" onClick={() => { setDrawerOpen(true); setContextMenu(null); }}><Pencil size={14} />Editar bloco</Button>
+          <Button variant="ghost" className="w-full justify-start gap-2" onClick={() => copyNode(contextMenu.nodeId)}><Copy size={14} />Copiar bloco</Button>
+          <Button variant="ghost" className="w-full justify-start gap-2" disabled={!clipboard} onClick={pasteNode}><ClipboardPaste size={14} />Colar bloco</Button>
+          <Button variant="ghost" className="w-full justify-start gap-2" onClick={() => handleDuplicateNode(contextMenu.nodeId)}><Copy size={14} />Duplicar bloco</Button>
+          <Button variant="ghost" className="w-full justify-start gap-2 text-destructive" onClick={() => { handleDeleteNode(contextMenu.nodeId); setContextMenu(null); }}><Trash2 size={14} />Excluir bloco</Button>
         </div>
       )}
     </div>

@@ -32,3 +32,4 @@
 - Commercial and support agents share the existing wizard and engine; objective='suporte' selects the support branch, free-text objective and optional FAQ, with confirmed resolution required — why: preserves legacy agents and account isolation without duplicate tables or runtime files.
 
 - Flow drafts allow a nullable connection in every creation entry point; number readiness is enforced at activation — why: disconnected accounts must still be able to design flows.
+- Flow canvas edges use measured-card obstacle routing with rounded orthogonal turns; text targets and open editors retain their own keyboard commands — why: large graphs stay readable and editing text cannot mutate canvas history.
