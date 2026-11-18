@@ -211,8 +211,8 @@ export default function SDRInteligente() {
                     Agentes de IA
                   </h1>
                   <p className="text-muted-foreground mt-1 max-w-2xl">
-                    Agentes de IA que interpretam cada mensagem, definem a estratégia e conduzem a
-                    negociação no WhatsApp até concluir o objetivo.
+                    Agentes comerciais e de suporte que interpretam mensagens e conduzem cada
+                    conversa no WhatsApp até o objetivo definido.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -488,7 +488,7 @@ export default function SDRInteligente() {
                         <div className="min-w-0">
                           <p className="font-semibold truncate">{a.name}</p>
                           <p className="text-xs text-muted-foreground mt-0.5">
-                            {a.objective === "outro"
+                            {a.objective === "outro" || a.objective === "suporte"
                               ? a.objective_custom || "Objetivo personalizado"
                               : SDR_OBJECTIVE_LABEL(a.objective)}
                           </p>
@@ -499,6 +499,7 @@ export default function SDRInteligente() {
                       </div>
 
                       <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                        <Badge variant="outline">{a.objective === "suporte" ? "Suporte" : "Comercial"}</Badge>
                         <span className="px-2 py-1 rounded-md bg-muted">
                           {(a.whatsapp_number_ids || []).length} número(s)
                         </span>

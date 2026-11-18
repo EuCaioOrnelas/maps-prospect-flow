@@ -20,7 +20,8 @@ export function getSdrLimit(profile: any): number {
 
 // O SDR nunca fecha venda: ele conduz até a reunião/demonstração agendada
 // ou até o lead aceitar receber a proposta.
-export type SdrObjective = "reuniao" | "demonstracao" | "proposta";
+export type SdrObjective = "reuniao" | "demonstracao" | "proposta" | "suporte";
+export type AgentKind = "comercial" | "suporte";
 
 /** Objetivos legados (contas antigas) convertidos para os objetivos válidos */
 const LEGACY_OBJECTIVE_MAP: Record<string, SdrObjective> = {
@@ -30,7 +31,7 @@ const LEGACY_OBJECTIVE_MAP: Record<string, SdrObjective> = {
 };
 
 export function normalizeSdrObjective(id?: string | null): SdrObjective {
-  if (id === "reuniao" || id === "demonstracao" || id === "proposta") return id;
+  if (id === "reuniao" || id === "demonstracao" || id === "proposta" || id === "suporte") return id;
   return LEGACY_OBJECTIVE_MAP[String(id || "")] ?? "reuniao";
 }
 
@@ -42,6 +43,7 @@ export const SDR_OBJECTIVES: { id: SdrObjective; label: string; hint?: string }[
 
 /** Critério de sucesso derivado do objetivo (não editável pelo usuário) */
 export const SDR_SUCCESS_BY_OBJECTIVE: Record<string, string> = {
+  suporte: "Solicitação resolvida e confirmada pelo contato, conforme o objetivo do atendimento",
   reuniao: "Reunião marcada com data e horário confirmados na agenda",
   demonstracao: "Demonstração agendada com data e horário confirmados na agenda",
   proposta: "Lead aceitou receber a proposta e confirmou o recebimento",
@@ -453,8 +455,53 @@ export const SDR_DEFAULT_DRAFT: SdrDraft = {
   },
 };
 
+/** Support shares the existing agent engine; its objective is the persisted discriminator. */
+export function createAgentDraft(kind: AgentKind): SdrDraft {
+  const draft: SdrDraft = structuredClone(SDR_DEFAULT_DRAFT);
+  if (kind === "comercial") return draft;
+  return {
+    ...draft,
+    objective: "suporte",
+    triggers: { ...draft.triggers, outbound_prospect: false, outbound_reactivate: false, outbound_followup: false },
+    personality: { ...draft.personality, never_wait_lead: false },
+    strategy: { ...draft.strategy, priorities: ["conexao", "necessidade", "valor", "objecoes", "fechamento"], insistence: "pouco", on_objection: "validar" },
+    knowledge: { ...draft.knowledge, products: "", products_list: [] },
+    closing: { ...draft.closing, followup_max: 0, proposal_file: null, success_criteria: [SDR_SUCCESS_BY_OBJECTIVE.suporte] },
+    situations: { ocupado: "aguardar", recusou: "encerrar", sem_resposta_oficial: "humano", problema_persiste: "investigar", urgencia: "humano" },
+  };
+}
+
+export function validSupportFaq(items: SdrFaqItem[]): boolean {
+  return items.every((item) => (!item.question.trim() && !item.answer.trim()) ||
+    (Boolean(item.question.trim()) && Boolean(item.answer.trim())));
+}
+
+export function validAgentObjective(draft: Pick<SdrDraft, "name" | "objective" | "objective_custom">): boolean {
+  return draft.name.trim().length >= 2 && (draft.objective !== "suporte" || Boolean(draft.objective_custom.trim()));
+}
+
+export const SUPPORT_PRIORITIES = [
+  { id: "conexao", label: "Acolher o contato", hint: "Entender a solicitação com atenção" },
+  { id: "necessidade", label: "Identificar o problema", hint: "Coletar somente os dados necessários" },
+  { id: "valor", label: "Orientar a solução", hint: "Usar respostas e procedimentos oficiais" },
+  { id: "objecoes", label: "Verificar dificuldades", hint: "Investigar ou encaminhar para a equipe" },
+  { id: "fechamento", label: "Confirmar a resolução", hint: "Concluir apenas com confirmação do contato" },
+];
+
+export const SUPPORT_SITUATIONS = [
+  { id: "sem_resposta_oficial", label: "Não há resposta nos materiais", options: [
+    { id: "humano", label: "Encaminhar à equipe" }, { id: "esclarecer", label: "Pedir mais detalhes" },
+  ] },
+  { id: "problema_persiste", label: "O problema continua", options: [
+    { id: "investigar", label: "Investigar com mais detalhes" }, { id: "humano", label: "Encaminhar à equipe" },
+  ] },
+  { id: "urgencia", label: "Solicitação urgente ou sensível", options: [
+    { id: "humano", label: "Encaminhar à equipe" }, { id: "procedimento", label: "Orientar procedimento oficial" },
+  ] },
+];
+
 export const SDR_OBJECTIVE_LABEL = (id: string) =>
-  SDR_OBJECTIVES.find((o) => o.id === normalizeSdrObjective(id))?.label ?? id;
+  id === "suporte" ? "Atendimento e suporte" : SDR_OBJECTIVES.find((o) => o.id === normalizeSdrObjective(id))?.label ?? id;
 
 /** Rascunho local (retomado no card da lista) */
 export const SDR_DRAFT_STORAGE_KEY = "wiize_sdr_draft_v1";

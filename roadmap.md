@@ -1,4 +1,10 @@
 # Controle manual de acesso no usuário
+# Agentes Comercial e Suporte
+- [x] Adicionar escolha do tipo e adaptar criação com objetivo livre e FAQ opcional no suporte.
+- [x] Adaptar o raciocínio e a conclusão do suporte sem alterar o agente comercial existente.
+- [x] Testar criação e payload salvo por formulário automatizado, raciocínio com IA simulada e regressões; funções publicadas.
+- [ ] Validar criação autenticada real e conversa WhatsApp: usuário temporário bloqueado por plano expirado; falta conta habilitada e número autorizado.
+
 - [x] Adicionar edição, extensão de teste, ativação paga, prazo e renovação na ficha do usuário.
 - [x] Garantir gravação atômica, auditoria administrativa e preservação de cobranças externas.
 - [x] Validar regras, permissões, vencimento e fluxo pela tela.

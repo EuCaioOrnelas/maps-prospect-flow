@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccountMembers } from "@/hooks/useAccountMembers";
 import { toast } from "sonner";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Command,
@@ -97,6 +97,11 @@ import {
 } from "lucide-react";
 
 import {
+  createAgentDraft,
+  validAgentObjective,
+  validSupportFaq,
+  SUPPORT_PRIORITIES,
+  SUPPORT_SITUATIONS,
   SDR_ACTIVATION_TRIGGERS,
   SDR_DEFAULT_DRAFT,
   SDR_INSISTENCE_OPTIONS,
@@ -154,7 +159,7 @@ const STEPS = [
     title: "Ativação",
     icon: Zap,
     headline: "Qual o gatilho de ativação?",
-    subtitle: "Escolha quando o SDR assume a conversa e em quanto tempo responde.",
+    subtitle: "Escolha quando o agente assume a conversa e em quanto tempo responde.",
   },
   {
     title: "Como conversa",
@@ -172,7 +177,7 @@ const STEPS = [
     title: "Empresa",
     icon: Building2,
     headline: "Sobre a sua empresa",
-    subtitle: "Usamos o perfil da empresa para o SDR falar como você.",
+    subtitle: "Usamos o perfil da empresa para o agente falar como você.",
   },
   {
     title: "Produtos",
@@ -202,7 +207,7 @@ const STEPS = [
     title: "Inteligência",
     icon: Cpu,
     headline: "Qual IA vai pensar por ele?",
-    subtitle: "Conecte sua chave da OpenAI e escolha o modelo que vai raciocinar pelo SDR.",
+    subtitle: "Conecte sua chave da OpenAI e escolha o modelo que vai raciocinar pelo agente.",
   },
   {
     title: "Revisão",
@@ -604,7 +609,7 @@ function SellersCombobox({
   members,
   selected,
   onToggle,
-  placeholder = "Selecionar vendedores...",
+  placeholder = "Selecionar responsáveis...",
 }: {
   members: any[];
   selected: SdrSeller[];
@@ -618,7 +623,7 @@ function SellersCombobox({
       ? placeholder
       : selected.length === 1
         ? selected[0].name || selected[0].email
-        : `${selected.length} vendedores selecionados`;
+        : `${selected.length} responsáveis selecionados`;
 
   return (
     <div className="space-y-2">
@@ -648,7 +653,7 @@ function SellersCombobox({
           >
             <CommandInput placeholder="Buscar por nome ou e-mail..." />
             <CommandList>
-              <CommandEmpty>Nenhum vendedor encontrado.</CommandEmpty>
+              <CommandEmpty>Nenhum responsável encontrado.</CommandEmpty>
               <CommandGroup>
                 {options.map((m: any) => {
                   const isOn = selected.some((s) => s.email === m.email);
@@ -681,7 +686,7 @@ function SellersCombobox({
       </Popover>
       <div className="min-h-[38px] rounded-lg border border-dashed border-border/70 bg-muted/30 px-2 py-1.5 flex flex-wrap items-center gap-2">
         {selected.length === 0 ? (
-          <span className="text-xs text-muted-foreground">Nenhum vendedor selecionado ainda</span>
+          <span className="text-xs text-muted-foreground">Nenhum responsável selecionado ainda</span>
         ) : (
           selected.map((s) => (
             <Badge key={s.email} variant="secondary" className="gap-1.5 pl-2 pr-1 py-1 text-foreground">
@@ -877,6 +882,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
   const { user, accountOwnerId } = useAuth();
   const { members } = useAccountMembers();
   const [step, setStep] = useState(1);
+  const [kindChosen, setKindChosen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [aiKeyConnected, setAiKeyConnected] = useState(false);
   const [draft, setDraft] = useState<SdrDraft>(SDR_DEFAULT_DRAFT);
@@ -888,8 +894,12 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
   const [catalogOpen, setCatalogOpen] = useState(false);
   const { products: catalogProducts, loading: catalogLoading, reload: reloadCatalog } = useSdrProducts();
 
+  const isSupport = draft.objective === "suporte";
+  const priorities = isSupport ? SUPPORT_PRIORITIES : SDR_PRIORITIES;
+
   useEffect(() => {
     if (!open) return;
+    setKindChosen(Boolean(editing || loadSdrDraft()));
     setStep(1);
     if (editing) {
       setDraft({
@@ -946,10 +956,10 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
 
   /** Autosave do rascunho (apenas na criação) */
   useEffect(() => {
-    if (!open || editing) return;
+    if (!open || editing || !kindChosen) return;
     if (!draft.name.trim() && step === 1) return;
     saveSdrDraft(draft, step);
-  }, [open, editing, draft, step]);
+  }, [open, editing, draft, step, kindChosen]);
 
   useEffect(() => {
     if (!open || !accountOwnerId) return;
@@ -1002,7 +1012,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
           differentials: d.knowledge.differentials || p.company_differential || "",
           products: d.knowledge.products || p.company_products || "",
           products_list:
-            services && services.length
+            d.objective !== "suporte" && services && services.length
               ? services.map((s: any) => ({
                   name: s.name || "",
                   description: s.description || "",
@@ -1041,7 +1051,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
         .upload(path, file, { contentType: "application/pdf", upsert: true });
       if (error) throw error;
       patch("closing", { proposal_file: { url: path, name: file.name, path } });
-      toast.success("Proposta anexada ao SDR.");
+      toast.success("Proposta anexada ao agente.");
     } catch (e: any) {
       toast.error(e?.message || "Não foi possível enviar o PDF.");
     } finally {
@@ -1060,7 +1070,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
   const canProceed = useMemo(() => {
     switch (step) {
       case 1:
-        return draft.name.trim().length >= 2;
+        return validAgentObjective(draft);
       case 2:
         return draft.whatsapp_number_ids.length > 0;
       case 3:
@@ -1070,9 +1080,10 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
           draft.knowledge.company.trim().length >= 5 &&
           draft.knowledge.niche.trim().length >= 2 &&
           draft.knowledge.audience.trim().length >= 3 &&
-          draft.knowledge.differentials.trim().length >= 3
+          (isSupport || draft.knowledge.differentials.trim().length >= 3)
         );
       case 7:
+        if (isSupport) return validSupportFaq(draft.knowledge.faq_list);
         // No modo venda direta, o catálogo comercial substitui a lista simples de produtos.
         if (draft.operation_mode === "venda_direta") return true;
         return draft.knowledge.products_list.length > 0 && productsValid;
@@ -1091,6 +1102,10 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
 
   const handleSave = async () => {
     if (!user || !accountOwnerId) return;
+    if (!validAgentObjective(draft) || (isSupport && !validSupportFaq(draft.knowledge.faq_list))) {
+      toast.error("Preencha o objetivo e complete as perguntas e respostas iniciadas.");
+      return;
+    }
     setSaving(true);
     try {
       const { data: activeAgents, error: activeAgentsError } = await supabase
@@ -1109,7 +1124,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
         (agent.whatsapp_number_ids ?? []).some((id) => draft.whatsapp_number_ids.includes(id))
       );
       if (conflictingAgent) {
-        throw new Error(`Um dos números selecionados já está vinculado ao SDR “${conflictingAgent.name}”.`);
+        throw new Error(`Um dos números selecionados já está vinculado ao agente “${conflictingAgent.name}”.`);
       }
       const payload: any = {
         owner_user_id: accountOwnerId,
@@ -1122,14 +1137,14 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
         triggers: draft.triggers,
         personality: { ...draft.personality },
         strategy: draft.strategy,
-        knowledge: { ...draft.knowledge, ai: undefined },
+        knowledge: { ...draft.knowledge, ...(isSupport ? { products: "", products_list: [], faq_list: draft.knowledge.faq_list.filter((f) => f.question.trim() && f.answer.trim()) } : {}), ai: undefined },
         closing: {
           ...draft.closing,
           success_criteria: [SDR_SUCCESS_BY_OBJECTIVE[draft.objective as SdrObjective]],
         },
         situations: draft.situations,
         ai: { provider: "openai", model: draft.ai.model || "gpt-4o-mini" },
-        operation_mode: draft.operation_mode,
+        operation_mode: isSupport ? "tradicional" : draft.operation_mode,
         offer_strategy: draft.offer_strategy,
         activation_mode: draft.activation_mode,
         allowed_origins: draft.activation_mode === "personalizado" ? draft.allowed_origins : null,
@@ -1147,7 +1162,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
       const agentId: string | undefined = editing?.id ?? (savedAgent as any)?.id;
       if (agentId) {
         await supabase.from("sdr_agent_products" as any).delete().eq("agent_id", agentId);
-        if (draft.operation_mode === "venda_direta" && draft.catalog_product_ids.length) {
+        if (!isSupport && draft.operation_mode === "venda_direta" && draft.catalog_product_ids.length) {
           const rows = draft.catalog_product_ids.map((product_id) => ({
             agent_id: agentId,
             product_id,
@@ -1158,7 +1173,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
         }
       }
       if (!editing) clearSdrDraft();
-      toast.success(editing ? "SDR atualizado com sucesso" : "SDR criado com sucesso");
+      toast.success(editing ? "Agente atualizado com sucesso" : "Agente criado com sucesso");
       onCreated();
       onClose();
     } catch (e: any) {
@@ -1170,12 +1185,16 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
 
   const handleSaveDraft = () => {
     saveSdrDraft(draft, step);
-    toast.success("Rascunho salvo. Ele aparece na lista de SDRs para você continuar depois.");
+    toast.success("Rascunho salvo. Ele aparece na lista de agentes para você continuar depois.");
     onClose();
   };
 
   const StepIcon = STEPS[step - 1].icon;
-  const stepDef = STEPS[step - 1];
+  const stepDef = isSupport && step === 7
+    ? { ...STEPS[6], title: "Perguntas e respostas", headline: "Como ajudar seus contatos?", subtitle: "Perguntas e respostas oficiais são opcionais." }
+    : isSupport && step === 9
+      ? { ...STEPS[8], headline: "Quando concluir o atendimento?", subtitle: "Defina a resolução, retomadas opcionais e o destino no CRM." }
+    : { ...STEPS[step - 1], headline: STEPS[step - 1].headline.replace("seu SDR", "seu agente").replace("esse SDR", "esse agente"), subtitle: STEPS[step - 1].subtitle.replace(/SDR/g, "agente") };
 
   const updateProduct = (i: number, field: string, value: string) =>
     setDraft((d) => ({
@@ -1214,27 +1233,32 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
       {step === 1 && (
         <>
           <div className="space-y-2">
-            <IconLabel icon={Bot}>Nome do SDR</IconLabel>
+            <IconLabel icon={Bot}>Nome do agente</IconLabel>
             <IconInput
               icon={Bot}
               value={draft.name}
               onChange={(e) => set("name", e.target.value)}
-              placeholder="Ex.: SDR Comercial"
+              placeholder={isSupport ? "Ex.: Suporte empresarial" : "Ex.: Agente Comercial"}
             />
           </div>
           <div className="space-y-3">
             <IconLabel icon={Target}>Objetivo principal</IconLabel>
-            <CardSelect
+            {isSupport ? (
+              <Textarea rows={5} value={draft.objective_custom}
+                onChange={(e) => set("objective_custom", e.target.value)}
+                placeholder="Ex.: orientar empresas sobre abertura de sinistros, identificar o problema, explicar os documentos necessários e encaminhar casos sensíveis para a equipe."
+                aria-label="Objetivo do atendimento" />
+            ) : <CardSelect
               value={draft.objective}
               onChange={(v) => set("objective", v as SdrObjective)}
               options={SDR_OBJECTIVES}
-            />
+            />}
             <p className="text-xs text-muted-foreground">
-              Esse será o objetivo buscado em todas as conversas e também o critério de sucesso do SDR.
+              Esse será o objetivo buscado em todas as conversas e também o critério de sucesso do agente.
             </p>
           </div>
 
-          <div className="space-y-3">
+          {!isSupport && <div className="space-y-3">
             <IconLabel icon={ShoppingCart}>Modo de operação</IconLabel>
             <CardSelect
               value={draft.operation_mode}
@@ -1244,21 +1268,20 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
             {draft.operation_mode === "venda_direta" && (
               <InfoBox icon={ShieldCheck} title="Venda direta com regras claras">
                 <p>
-                  O SDR passa a apresentar produtos, preços e propostas do <strong>catálogo
+                  O agente passa a apresentar produtos, preços e propostas do <strong>catálogo
                   comercial</strong> (etapa Produtos). Ele nunca inventa preço, desconto ou condição:
                   só usa o que você cadastrou, e encaminha para um humano quando o pedido sai dos
                   limites autorizados.
                 </p>
               </InfoBox>
             )}
-          </div>
-
+          </div>}
           {draft.objective === "proposta" && draft.operation_mode !== "venda_direta" && (
             <div className="space-y-3">
               <SectionTitle
                 icon={FileText}
                 title="Proposta em PDF"
-                hint="O arquivo fica guardado com segurança e só é enviado ao lead quando o SDR concluir o objetivo."
+                hint="O arquivo fica guardado com segurança e só é enviado ao lead quando o agente concluir o objetivo."
               />
               {draft.closing.proposal_file ? (
                 <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3">
@@ -1430,7 +1453,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
             <SectionTitle
               icon={Zap}
               title="Gatilhos de ativação"
-              hint="Pode marcar mais de um. Por padrão o SDR atua livre no WhatsApp."
+              hint="Pode marcar mais de um. Por padrão o agente atua livre no WhatsApp."
             />
             <CardMultiSelect
               values={draft.triggers.activation}
@@ -1439,15 +1462,15 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
                   ? (draft.triggers.activation.includes(id) ? [] : [id])
                   : toggleArray(draft.triggers.activation.filter((value) => value !== "after_flow"), id) })
               }
-              options={SDR_ACTIVATION_TRIGGERS}
+              options={isSupport ? SDR_ACTIVATION_TRIGGERS.filter((t) => t.id !== "approach_reply") : SDR_ACTIVATION_TRIGGERS}
             />
           </div>
 
           <div className="space-y-3">
             <SectionTitle
               icon={ShieldCheck}
-              title="Quem o SDR pode atender"
-              hint="Controle rigoroso de origem: o SDR só responde contatos dentro das regras abaixo. A verificação acontece no servidor a cada mensagem — a IA não pode liberar ninguém."
+              title="Quem o agente pode atender"
+              hint="Controle rigoroso de origem: o agente só responde contatos dentro das regras abaixo. A verificação acontece no servidor a cada mensagem — a IA não pode liberar ninguém."
             />
             <CardSelect
               value={draft.activation_mode}
@@ -1524,7 +1547,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
             <SectionTitle
               icon={Timer}
               title="Tempo para responder"
-              hint="Quanto tempo o SDR espera antes de enviar a resposta. Respostas instantâneas entregam menos e parecem robô."
+              hint="Quanto tempo o agente espera antes de enviar a resposta. Respostas instantâneas entregam menos e parecem robô."
             />
             <CardSelect
               value={draft.triggers.reply_delay}
@@ -1560,12 +1583,12 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
           </div>
 
           <div className="space-y-2">
-            <SectionTitle icon={Repeat} title="Conversas iniciadas pelo SDR" />
+            <SectionTitle icon={Repeat} title="Conversas iniciadas pelo agente" />
             {[
               { key: "outbound_prospect", label: "Prospectar automaticamente", icon: Search },
               { key: "outbound_followup", label: "Fazer follow-up", icon: Repeat },
               { key: "outbound_reactivate", label: "Reativar oportunidades", icon: RefreshCw },
-            ].map((o) => (
+            ].filter((o) => !isSupport || o.key === "outbound_followup").map((o) => (
               <div
                 key={o.key}
                 className="flex items-center justify-between rounded-xl border border-border p-3"
@@ -1657,10 +1680,12 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
             />
           </div>
 
-          <InfoBox icon={ShieldCheck} title="Regras obrigatórias do SDR">
-            <p>• O SDR sempre conduz a conversa e nunca devolve o comando ao lead.</p>
+          <InfoBox icon={ShieldCheck} title="Regras do atendimento">
+            {isSupport ? <><p>Responde com base nos materiais oficiais, sem inventar procedimentos, coberturas ou prazos.</p><p>Não solicita senhas, códigos ou dados de cartão; encaminha à equipe quando necessário.</p></> : <>
+
+            <p>• O agente sempre conduz a conversa e nunca devolve o comando ao lead.</p>
             <p>• Ele nunca espera o lead decidir sozinho: toda mensagem termina com um próximo passo.</p>
-            <p>• Uma pergunta por vez, sem textão e sem inventar informação.</p>
+            <p>• Uma pergunta por vez, sem textão e sem inventar informação.</p></>}
           </InfoBox>
         </>
       )}
@@ -1676,7 +1701,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
             />
             <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
               <div className="flex flex-col gap-2">
-                {SDR_PRIORITIES.map((p, i) => {
+                {priorities.map((p, i) => {
                   const Icon = iconFor(p.id);
                   return (
                     <div key={p.id} className="flex flex-col">
@@ -1691,7 +1716,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
                           <p className="text-xs text-muted-foreground">{p.hint}</p>
                         </div>
                       </div>
-                      {i < SDR_PRIORITIES.length - 1 && (
+                      {i < priorities.length - 1 && (
                         <div className="flex justify-center py-1">
                           <ArrowDown className="h-4 w-4 text-muted-foreground" />
                         </div>
@@ -1706,14 +1731,14 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
           <div className="space-y-3">
             <SectionTitle
               icon={TrendingUp}
-              title="Pode insistir?"
-              hint="Define quantas vezes o SDR tenta contornar um 'agora não' antes de recuar."
+              title={isSupport ? "Persistência no atendimento" : "Pode insistir?"}
+              hint={isSupport ? "Respeite o ritmo do contato, sem pressão para contratar." : "Define quantas vezes o agente tenta contornar um agora não antes de recuar."}
             />
             <CardSelect
               cols={3}
               value={draft.strategy.insistence}
               onChange={(v) => patch("strategy", { insistence: v as any })}
-              options={SDR_INSISTENCE_OPTIONS}
+              options={isSupport ? [{ id: "pouco", label: "Respeitar o ritmo" }, { id: "medio", label: "Confirmar e orientar" }, { id: "muito", label: "Acompanhar com atenção" }] : SDR_INSISTENCE_OPTIONS}
             />
           </div>
 
@@ -1734,17 +1759,17 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
           <div className="space-y-3">
             <SectionTitle
               icon={ShieldCheck}
-              title="Se surgir objeção"
-              hint="Como o SDR reage quando o lead trava (preço, tempo, confiança ou concorrente)."
+              title={isSupport ? "Se surgir uma dificuldade" : "Se surgir objeção"}
+              hint={isSupport ? "Como reagir quando o contato precisa de mais ajuda." : "Como reagir diante de dúvidas sobre preço, tempo ou confiança."}
             />
             <CardSelect
               value={draft.strategy.on_objection}
               onChange={(v) => patch("strategy", { on_objection: v as any })}
-              options={SDR_OBJECTION_OPTIONS}
+              options={isSupport ? [{ id: "explorar", label: "Investigar o problema" }, { id: "validar", label: "Acolher e orientar" }, { id: "vendedor", label: "Encaminhar à equipe" }] : SDR_OBJECTION_OPTIONS}
             />
             {draft.strategy.on_objection === "vendedor" && (
               <div className="space-y-2">
-                <IconLabel icon={UserCheck}>Qual vendedor deve assumir?</IconLabel>
+                <IconLabel icon={UserCheck}>{isSupport ? "Quem deve assumir o atendimento?" : "Qual vendedor deve assumir?"}</IconLabel>
                 <SellersCombobox
                   members={members}
                   selected={draft.strategy.handoff_sellers}
@@ -1757,7 +1782,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
                         : [...draft.strategy.handoff_sellers, seller],
                     })
                   }
-                  placeholder="Selecionar vendedor..."
+                  placeholder={isSupport ? "Selecionar responsável..." : "Selecionar vendedor..."}
                 />
                 <p className="text-xs text-muted-foreground">
                   Ao transferir, o vendedor recebe um e-mail com o resumo, o número do lead e o número
@@ -1770,9 +1795,10 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
           <div className="space-y-3">
             <SectionTitle
               icon={UserCheck}
-              title="Quem recebe as reuniões marcadas"
-              hint="O SDR consulta a agenda desses vendedores, oferece apenas horários livres e cria o compromisso no responsável escolhido."
+              title={isSupport ? "Atualizações no CRM" : "Quem recebe as reuniões marcadas"}
+              hint={isSupport ? "Escolha as etapas ao resolver ou transferir a solicitação." : "O agente consulta a agenda dos responsáveis e oferece horários livres."}
             />
+            {!isSupport && <>
             <SellersCombobox
               members={members}
               selected={draft.strategy.meeting_sellers}
@@ -1802,6 +1828,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
                 },
               ]}
             />
+            </>}
             {stages.length > 0 && (
               <div className="grid sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
@@ -1880,11 +1907,11 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
       )}
 
       {/* 7 - Produtos */}
-      {step === 7 && draft.operation_mode === "venda_direta" && (
+      {step === 7 && !isSupport && draft.operation_mode === "venda_direta" && (
         <div className="space-y-4">
           <InfoBox icon={Package} title="Catálogo comercial">
             <p>
-              No modo venda direta, o SDR só pode oferecer produtos do <strong>catálogo
+              No modo venda direta, o agente só pode oferecer produtos do <strong>catálogo
               comercial</strong>, com os preços e condições cadastrados nele. Nada é inventado.
             </p>
           </InfoBox>
@@ -1893,7 +1920,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
             <SectionTitle
               icon={Brain}
               title="Estratégia de oferta"
-              hint="Como o SDR escolhe o que vender para cada lead."
+              hint="Como o agente escolhe o que vender para cada lead."
             />
             <CardSelect
               value={draft.offer_strategy}
@@ -1933,7 +1960,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
                 <Package className="h-7 w-7 mx-auto text-muted-foreground" strokeWidth={1.5} />
                 <p className="mt-2 text-sm font-medium text-foreground">Catálogo vazio</p>
                 <p className="text-xs text-muted-foreground">
-                  Cadastre produtos com preços e condições para o SDR vender.
+                  Cadastre produtos com preços e condições para o agente vender.
                 </p>
                 <Button
                   type="button"
@@ -1990,12 +2017,12 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
         </div>
       )}
 
-      {step === 7 && draft.operation_mode !== "venda_direta" && (
+      {step === 7 && !isSupport && draft.operation_mode !== "venda_direta" && (
         <div className="space-y-4">
           <InfoBox icon={Package} title="Cada produto precisa de contexto">
             <p>
               Descreva o produto e, principalmente, <strong>quando ele deve ser oferecido</strong>. É
-              assim que o SDR escolhe a oferta certa para cada lead.
+              assim que o agente escolhe a oferta certa para cada lead.
             </p>
           </InfoBox>
           {draft.knowledge.products_list.map((p, i) => (
@@ -2081,12 +2108,12 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
       )}
 
       {/* 8 - Materiais */}
-      {step === 8 && (
+      {(step === 8 || (isSupport && step === 7)) && (
         <div className="space-y-5">
-          <div className="space-y-3">
+          {(!isSupport || step === 7) && <div className="space-y-3">
             <SectionTitle
               icon={MessagesSquare}
-              title="Perguntas frequentes"
+              title={isSupport ? "Perguntas e respostas (opcional)" : "Perguntas frequentes"}
               hint="Escreva a pergunta possível e a resposta oficial. A IA usa isso para responder sem inventar."
             />
             {draft.knowledge.faq_list.map((f, i) => (
@@ -2097,7 +2124,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
                     className="flex-1"
                     value={f.question}
                     onChange={(e) => updateFaq(i, "question", e.target.value)}
-                    placeholder="Pergunta do lead. Ex.: vocês atendem em todo o Brasil?"
+                    placeholder={isSupport ? "Ex.: quais documentos a empresa precisa para abrir um sinistro?" : "Pergunta do lead. Ex.: vocês atendem em todo o Brasil?"}
                   />
                   {draft.knowledge.faq_list.length > 1 && (
                     <Button
@@ -2118,7 +2145,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
                   rows={2}
                   value={f.answer}
                   onChange={(e) => updateFaq(i, "answer", e.target.value)}
-                  placeholder="Resposta que o SDR deve dar"
+                  placeholder="Resposta oficial do agente"
                 />
               </div>
             ))}
@@ -2134,13 +2161,13 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
             >
               <Plus className="h-4 w-4 mr-2" /> Adicionar pergunta
             </Button>
-          </div>
-
+          </div>}
+          {(step === 8) && <>
           {[
             { key: "policies", label: "Políticas", icon: ShieldCheck, ph: "Garantia, cancelamento, prazos" },
             { key: "cases", label: "Cases e provas sociais", icon: TrendingUp, ph: "Resultados de clientes" },
             { key: "competitors", label: "Concorrentes", icon: Columns3, ph: "Como se comparar" },
-          ].map((f) => (
+          ].filter((f) => !isSupport || f.key === "policies").map((f) => (
             <div key={f.key} className="space-y-1.5">
               <IconLabel icon={f.icon}>{f.label}</IconLabel>
               <Textarea
@@ -2218,6 +2245,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
               <Plus className="h-4 w-4 mr-2" /> Adicionar link
             </Button>
           </div>
+          </>}
         </div>
       )}
 
@@ -2225,7 +2253,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
       {step === 9 && (
         <>
           <div className="space-y-3">
-            <SectionTitle icon={Flag} title="Critério de sucesso" hint="Definido pelo objetivo do SDR." />
+            <SectionTitle icon={Flag} title="Critério de sucesso" hint="Definido pelo objetivo do agente." />
             <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 flex items-center gap-3">
               <span className="h-9 w-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
                 <Lock className="h-[18px] w-[18px]" strokeWidth={1.75} />
@@ -2245,7 +2273,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
             <SectionTitle
               icon={Ban}
               title="Quando parar"
-              hint="Situações em que o SDR encerra a abordagem e para de enviar mensagens."
+              hint="Situações em que o agente encerra a abordagem e para de enviar mensagens."
             />
             <CardMultiSelect
               values={draft.closing.stop_criteria}
@@ -2275,7 +2303,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
             <SectionTitle
               icon={Repeat}
               title="Modo de follow-up"
-              hint="Como o SDR retoma o contato quando o lead some no meio da conversa."
+              hint="Como o agente retoma o contato quando o lead some no meio da conversa."
             />
             <CardSelect
               cols={2}
@@ -2419,7 +2447,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
           <div className="space-y-3">
             <SectionTitle
               icon={BellRing}
-              title="Avisar vendedor ao encerrar"
+              title={isSupport ? "Avisar equipe ao encerrar" : "Avisar vendedor ao encerrar"}
               hint="Opcional. Quem for marcado recebe um e-mail com o resumo da conversa e o próximo passo."
             />
             <SellersCombobox
@@ -2478,7 +2506,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
       {/* 10 - Situações */}
       {step === 10 && (
         <div className="space-y-6">
-          {SDR_SITUATIONS.map((s) => (
+          {(isSupport ? SUPPORT_SITUATIONS : SDR_SITUATIONS).map((s) => (
             <div key={s.id} className="space-y-3">
               <SectionTitle icon={iconFor(s.options[0].id)} title={s.label} />
               <CardSelect
@@ -2488,16 +2516,16 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
               />
             </div>
           ))}
-          <InfoBox icon={Lock} title="Regra fixa de preço e conclusão do objetivo">
+          {!isSupport && <InfoBox icon={Lock} title="Regra fixa de preço e conclusão do objetivo">
             <p>
-              Com "Nunca falar preço sem marcar reunião" ativo, o SDR nunca informa valores: ele
+              Com "Nunca falar preço sem marcar reunião" ativo, o agente nunca informa valores: ele
               conduz para a agenda e, quando a reunião é confirmada, o objetivo é concluído.
             </p>
             <p>
-              Conversa com objetivo concluído sai do SDR e passa para o time humano. Ele só volta a
+              Conversa com objetivo concluído sai do agente e passa para o time humano. Ele só volta a
               atuar em conversas encerradas sem sucesso, quando a reativação estiver ativa.
             </p>
-          </InfoBox>
+          </InfoBox>}
 
         </div>
       )}
@@ -2520,10 +2548,10 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
             </span>
             <div className="min-w-0">
               <p className="text-lg font-semibold text-foreground truncate">
-                {draft.name || "SDR sem nome"}
+                {draft.name || "Agente sem nome"}
               </p>
               <p className="text-sm text-muted-foreground">
-                {SDR_OBJECTIVE_LABEL(draft.objective)} · tom {draft.personality.tone} · GPT (
+                {(isSupport ? draft.objective_custom : SDR_OBJECTIVE_LABEL(draft.objective))} · tom {draft.personality.tone} · GPT (
                 {draft.ai.model})
               </p>
             </div>
@@ -2538,7 +2566,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
                 title: "Objetivo e sucesso",
                 icon: Target,
                 rows: [
-                  { label: "Objetivo", value: SDR_OBJECTIVE_LABEL(draft.objective) },
+                  { label: "Objetivo", value: (isSupport ? draft.objective_custom : SDR_OBJECTIVE_LABEL(draft.objective)) },
                   {
                     label: "Critério de sucesso",
                     value: SDR_SUCCESS_BY_OBJECTIVE[draft.objective as SdrObjective],
@@ -2612,7 +2640,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
                       "Não definido",
                   },
                   {
-                    label: "Vendedor no handoff",
+                    label: isSupport ? "Responsável pelo atendimento" : "Vendedor no handoff",
                     value:
                       draft.strategy.handoff_sellers.map((v) => v.name || v.email).join(", ") ||
                       "Não aplicável",
@@ -2624,14 +2652,14 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
                 icon: BookOpen,
                 rows: [
                   { label: "Empresa", value: draft.knowledge.company || "Não informado" },
-                  {
+                  ...(!isSupport ? [{
                     label: "Produtos",
                     value:
                       draft.knowledge.products_list
                         .filter((pr) => pr.name)
                         .map((pr) => pr.name)
                         .join(", ") || "Nenhum produto",
-                  },
+                  }] : []),
                   {
                     label: "FAQ",
                     value: `${draft.knowledge.faq_list.filter((f) => f.question && f.answer).length} pergunta(s) cadastrada(s)`,
@@ -2647,7 +2675,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
                     value: `${draft.closing.followup_mode === "inteligente" ? "Inteligente" : "Manual"} · até ${draft.closing.followup_max} tentativa(s)`,
                   },
                   {
-                    label: "Avisar vendedor",
+                    label: isSupport ? "Avisar equipe" : "Avisar vendedor",
                     value:
                       draft.closing.notify_sellers.map((v) => v.name || v.email).join(", ") ||
                       "Ninguém selecionado",
@@ -2725,7 +2753,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
           ) : editing ? (
             "Salvar alterações"
           ) : (
-            "Criar SDR"
+            "Criar agente"
           )}
         </Button>
       )}
@@ -2748,7 +2776,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
         </Button>
       ) : (
         <Button onClick={handleSave} disabled={saving} className="gap-1">
-          {saving ? "Salvando..." : editing ? "Salvar alterações" : "Criar SDR"}
+          {saving ? "Salvando..." : editing ? "Salvar alterações" : "Criar agente"}
         </Button>
       )}
     </div>
@@ -2763,6 +2791,43 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
       }}
     />
   );
+
+  if (!kindChosen && !editing) {
+    return (
+      <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Criar agente de IA</DialogTitle>
+            <DialogDescription>Qual será a função do seu agente?</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {([
+              { kind: "comercial", title: "Agente Comercial", icon: Handshake, description: "Atua como vendedor, SDR e closer: qualifica oportunidades, apresenta soluções e conduz negociações." },
+              { kind: "suporte", title: "Agente de Suporte", icon: MessagesSquare, description: "Atua como consultor e suporte: esclarece dúvidas, identifica problemas e orienta solicitações, incluindo sinistros empresariais." },
+            ] as const).map(({ kind, title, icon: Icon, description }) => (
+              <Button key={kind} variant="outline" className="h-auto min-h-52 flex-col items-start gap-4 whitespace-normal rounded-lg p-6 text-left"
+                onClick={() => {
+                  setDraft((current) => {
+                    const next = createAgentDraft(kind);
+                    return { ...next, knowledge: { ...next.knowledge,
+                      company: current.knowledge.company, niche: current.knowledge.niche,
+                      audience: current.knowledge.audience, differentials: current.knowledge.differentials,
+                      ...(kind === "comercial" ? { products: current.knowledge.products, products_list: current.knowledge.products_list } : {}),
+                    } };
+                  });
+                  setKindChosen(true);
+                }}>
+                <Icon className="h-8 w-8 text-primary" />
+                <span className="text-base font-semibold">{title}</span>
+                <span className="text-sm font-normal leading-relaxed text-muted-foreground">{description}</span>
+                <span className="flex items-center gap-2 text-sm text-primary">Selecionar <ArrowRight className="h-4 w-4" /></span>
+              </Button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
   if (isPage) {
     return (
@@ -2800,7 +2865,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
               </span>
             </DialogTitle>
             <Badge variant="secondary" className="gap-1">
-              <Bot size={12} /> SDR Inteligente
+              <Bot size={12} /> Agentes de IA
             </Badge>
           </div>
           <div className="flex gap-1 mt-4">

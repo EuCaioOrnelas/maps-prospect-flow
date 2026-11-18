@@ -79,7 +79,9 @@ export async function decryptMessageFields<T extends Record<string, unknown>>(ro
 export async function encryptConversationPreview<T extends Record<string, unknown>>(row: T) {
   return "last_message_text" in row ? { ...row, last_message_text: await encrypt(row.last_message_text) } : row;
 }
-export function canResumeSession(session: { status: string; closed_reason?: string | null }, objective: string): boolean {
+export function canResumeSession(session: { status: string; closed_reason?: string | null }, objective: string, trigger = "inbound"): boolean {
+  if (objective === "suporte" && ["inbound", "flow"].includes(trigger) &&
+    ["won", "closed"].includes(session.status) && session.closed_reason === "objective_completed") return true;
   if (session.status === "active") return true;
   return objective === "recuperacao" && session.status === "closed" &&
     !["explicit_rejection", "lead_refused", "explicit_opt_out"].includes(session.closed_reason ?? "");
@@ -145,14 +147,16 @@ function responseDelayMs(agent: any, inbound: string, outbound: string, triggerT
   return readingMs + typingMs;
 }
 
-function isOptOutMessage(value: unknown) {
+export function isOptOutMessage(value: unknown, support = false) {
   const text = String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  if (support && /^(cancelar|remover)\s+\S/.test(text) && !/\b(contato|numero|mensagen|envio)\b/.test(text)) return false;
   return /^(pare|stop|sair|cancelar|descadastrar|remover)(\b|$)/.test(text) ||
     /\b(nao quero mais|nao me envie|nao mandar mais|remova meu numero|retire meu contato|pare de mandar|pare de enviar)\b/.test(text);
 }
 
-function isExplicitRejection(value: unknown) {
+export function isExplicitRejection(value: unknown, support = false) {
   const text = String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  if (support) return /\b(pode encerrar|nao preciso de (?:mais )?(?:ajuda|atendimento)|nao quero (?:mais )?(?:ajuda|atendimento))\b/.test(text);
   return /\b(nao tenho interesse|nao estou interessado|nao quero contratar|nao quero comprar|nao preciso disso|sem interesse|pode encerrar)\b/.test(text);
 }
 
@@ -381,7 +385,7 @@ export async function handleDispatch(req: Request): Promise<Response> {
     }
 
     const tail = String(contact_phone).replace(/\D/g, "").slice(-8);
-    if (["inbound", "flow"].includes(trigger_type) && isOptOutMessage(inboundMessage)) {
+    if (["inbound", "flow"].includes(trigger_type) && isOptOutMessage(inboundMessage, agent.objective === "suporte")) {
       const { data: existingOptOut } = await supabase
         .from("sdr_sessions")
         .select("id")
@@ -412,7 +416,7 @@ export async function handleDispatch(req: Request): Promise<Response> {
       }
       return json({ ok: true, opted_out: true, sent: 0 });
     }
-    if (["inbound", "flow"].includes(trigger_type) && isExplicitRejection(inboundMessage)) {
+    if (["inbound", "flow"].includes(trigger_type) && isExplicitRejection(inboundMessage, agent.objective === "suporte")) {
       await supabase
         .from("sdr_sessions")
         .update({ status: "closed", next_followup_at: null, closed_reason: "explicit_rejection" })
@@ -478,7 +482,7 @@ export async function handleDispatch(req: Request): Promise<Response> {
       if (resumeError) throw resumeError;
       session.status = "active";
     }
-    if (session && !canResumeSession(session, agent.objective)) {
+    if (session && !canResumeSession(session, agent.objective, trigger_type)) {
       return json({ skipped: "sessão encerrada ou sob atendimento humano", sent: 0 });
     }
 
@@ -677,7 +681,7 @@ export async function handleDispatch(req: Request): Promise<Response> {
                 waba_number: wabaLabel,
                 reason:
                   nextAction === "chamar_vendedor"
-                    ? "O SDR identificou que este lead precisa de um vendedor humano agora."
+                    ? "O agente identificou que este contato precisa de atendimento humano agora."
                     : "O SDR concluiu o ciclo de follow-ups e encerrou a conversa.",
                 summary: brain.strategy?.estrategia || brain.analysis?.estrategia || "",
                 next_step:

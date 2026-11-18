@@ -407,7 +407,51 @@ const PIPELINE_STEPS = `1. conexao — quebrar o gelo e gerar confiança
 4. objecoes — tratar dúvidas e travas
 5. fechamento — conduzir para o objetivo final`;
 
-function agentBrief(agent: any, catalog: any[] = []) {
+export function isSupportAgent(agent: any): boolean {
+  return agent?.objective === "suporte";
+}
+
+export function supportObjectiveCompleted(analysis: any, nextAction: string, messages: string[]): boolean {
+  return analysis?.objetivo_concluido === true && analysis?.resolucao_confirmada === true &&
+    nextAction !== "chamar_vendedor" && nextAction !== "aguardar" && messages.length > 0;
+}
+
+const SUPPORT_RULES = `AGENTE DE SUPORTE B2B: atue como consultor e atendimento de empresas, nunca como vendedor.
+Priorize o objetivo escrito pelo usuário, dentro dos materiais oficiais e limites de segurança.
+Acolha, identifique a solicitação, faça perguntas diagnósticas quando necessário e oriente um passo por vez.
+Não force reunião, proposta, compra, escolha A/B ou busca por decisor. Nunca invente procedimento, cobertura, prazo ou protocolo.
+Para sinistros, apenas oriente os procedimentos cadastrados; não declare que abriu sinistro sem uma operação real confirmada.
+Não peça senha, código de autenticação, cartão ou dados sensíveis desnecessários. Não faça atendimento B2C.
+Se faltar resposta ou houver risco, siga a configuração e encaminhe à equipe humana usando proxima_acao=chamar_vendedor.
+Uma reclamação ou dificuldade NÃO é recusa do atendimento. Respeite pedido explícito de parar.
+Somente marque objetivo_concluido=true e resolucao_confirmada=true quando o CONTATO confirmar que sua solicitação foi resolvida.
+Sem confirmação, continue ajudando ou aguarde. Transferência ao humano não é resolução. Não prometa movimentar CRM antes da gravação real.`;
+
+export function agentBrief(agent: any, catalog: any[] = []) {
+  if (isSupportAgent(agent)) {
+    const k = agent.knowledge ?? {};
+    const p = agent.personality ?? {};
+    return `INSTRUÇÃO PRIMÁRIA — OBJETIVO DO USUÁRIO: ${agent.objective_custom || "Atender a solicitação empresarial com segurança"}
+${SUPPORT_RULES}
+NOME: ${agent.name}
+EMPRESA: ${k.company || "-"}
+NICHO: ${k.niche || "-"}
+PÚBLICO: ${k.audience || "-"}
+PERGUNTAS E RESPOSTAS OFICIAIS: ${JSON.stringify(k.faq_list || [])}
+FAQ: ${k.faq || "-"}
+POLÍTICAS E PROCEDIMENTOS: ${k.policies || "-"}
+LINKS OFICIAIS: ${JSON.stringify(k.links_list || [])}
+SITE: ${k.site || "-"}
+ESTILO: ${TONE_GUIDE[p.tone] || ""} ${FORMALITY_GUIDE[p.formality] || ""} ${LENGTH_GUIDE[p.length] || ""} ${EMOJI_GUIDE[p.emojis] || ""} ${QUESTION_GUIDE[p.questions] || ""}
+DIFICULDADES: ${agent.strategy?.on_objection === "vendedor" ? "Encaminhe à equipe humana." : agent.strategy?.on_objection === "explorar" ? "Investigue o problema antes de orientar." : "Acolha e oriente com empatia."}
+RETOMADA DO OBJETIVO: ${agent.strategy?.return_to_goal || "natural"}, sem pressão comercial.
+SITUAÇÕES: ${JSON.stringify(agent.situations || {})}
+Interprete sem_resposta_oficial=humano como encaminhar; esclarecer como pedir detalhes;
+problema_persiste=humano como encaminhar; investigar como diagnóstico adicional;
+urgencia=humano como encaminhar imediato; procedimento como orientação oficial seguida de encaminhamento se houver risco.
+FOLLOW-UP: máximo ${agent.closing?.followup_max ?? 0}; somente se autorizado pelo usuário.
+FUNIL DE ATENDIMENTO (IDs compatíveis): conexao=acolher; necessidade=identificar problema; valor=orientar solução; objecoes=verificar dificuldades; fechamento=confirmar resolução.`;
+  }
   const k = agent.knowledge ?? {};
   const p = agent.personality ?? {};
   const s = agent.strategy ?? {};
@@ -519,7 +563,7 @@ CONFIGURAÇÃO COMPLETA DE GATILHOS: ${JSON.stringify(agent.triggers ?? {})}
 }
 
 
-Deno.serve(async (req) => {
+export async function handleBrainRequest(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
@@ -626,10 +670,11 @@ Deno.serve(async (req) => {
       );
     }
 
-    const aiModel: string = agent.ai?.model || credential.model || DEFAULT_MODEL;
+    const aiModel: string = DEFAULT_MODEL;
 
     // ---------- CATÁLOGO COMERCIAL (modo venda direta) ----------
-    const isSalesMode = agent.operation_mode === "venda_direta";
+    const isSupport = isSupportAgent(agent);
+    const isSalesMode = !isSupport && agent.operation_mode === "venda_direta";
     let catalogProducts: any[] = [];
     if (isSalesMode) {
       const { data: linked } = await supabase
@@ -692,6 +737,7 @@ Deno.serve(async (req) => {
     const meetingDuration = Number(agent.closing?.meeting_duration_minutes) || 60;
     let freeSlots: FreeSlot[] = [];
     try {
+      if (!isSupport) {
       const availabilityResponse = await fetch(`${supabaseUrl}/functions/v1/sdr-agenda`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${serviceKey}` },
@@ -706,6 +752,7 @@ Deno.serve(async (req) => {
         freeSlots = Array.isArray(availability?.slots) ? availability.slots : [];
       } else {
         console.error("[sdr-brain] sdr-agenda falhou:", availabilityResponse.status, await availabilityResponse.text());
+      }
       }
     } catch (agendaError) {
       console.error("[sdr-brain] não foi possível consultar sdr-agenda:", agendaError);
@@ -730,14 +777,17 @@ REGRAS DE AGENDAMENTO (inegociáveis):
 - Só marque como confirmado quando o lead escolher explicitamente uma das opções.`
       : `AGENDA REAL DO RESPONSÁVEL: não há horários livres nos próximos dias. Não ofereça horários; diga que vai confirmar a disponibilidade e retornar.`;
 
-    const brief = `${agentBrief(agent, catalogProducts)}\n\n${agendaBlock}`;
+    const brief = `${agentBrief(agent, catalogProducts)}\n\n${isSupport ? "" : agendaBlock}`;
     const historyText =
       history.map((m) => `${m.role === "assistant" ? "SDR" : "LEAD"}: ${m.content}`).join("\n") ||
       "(sem histórico)";
 
 
     // ---------- CAMADAS 1-5: Contexto, Memória, Compreensão, Planejamento, Estratégia ----------
-    const analysisSystem = `Você é o cérebro analítico de um SDR de alta performance no WhatsApp (B2B).
+    const analysisSystem = isSupport ? `${SUPPORT_RULES}
+Analise CONTEXTO, MEMÓRIA e HISTÓRICO sem repetir perguntas. Responda somente JSON:
+{"memoria":{"fatos":[],"promessas":[],"objecoes":[]},"identidade":{"nome":null},"intencao":"","sentimento":"neutro","dor":"","impacto":"","passo_atual":"conexao","proximo_passo":"necessidade","micro_objetivo":"","estrategia":"","proxima_acao":"responder|aguardar|followup|chamar_vendedor|encerrar","objetivo_concluido":false,"resolucao_confirmada":false}
+Use os IDs compatíveis do funil de atendimento. Não agende reunião. Confirmação deve estar explícita na mensagem ou histórico do contato; nunca inferida da sua orientação.` : `Você é o cérebro analítico de um SDR de alta performance no WhatsApp (B2B).
 Você NÃO escreve a resposta ao lead. Você apenas analisa e decide a estratégia.
 Você SEMPRE identifica em qual passo do funil a conversa está (conexao, necessidade, valor, objecoes, fechamento), inclusive em follow-ups e reaberturas, e define o próximo passo sem pular etapas.
 Seu diagnóstico deve ligar explicitamente: fato dito pelo lead → dor e impacto → produto mais aderente conforme “OFERECER QUANDO” → diferencial/case verificável → próximo microcompromisso.
@@ -812,7 +862,9 @@ Analise em profundidade, projete pelo menos 2 cenários de resposta com probabil
     });
 
     // ---------- CAMADAS 6-7: Redação + Estruturação em mensagens curtas ----------
-    const writerSystem = `Você é um SDR humano experiente, especialista no negócio configurado, conversando pelo WhatsApp.
+    const writerSystem = isSupport ? `${SUPPORT_RULES}
+Escreva respostas claras de atendimento, sem textão, no máximo uma pergunta por vez. Siga o diagnóstico, os materiais e o objetivo do usuário.
+Não finja ser humano. Não force próximo passo comercial. Responda SOMENTE JSON: {"mensagens":[string],"proxima_acao":"responder|aguardar|followup|chamar_vendedor|encerrar","justificativa":string}` : `Você é um SDR humano experiente, especialista no negócio configurado, conversando pelo WhatsApp.
 Regras absolutas:
 - NUNCA escreva textão. Divida em 2 a 4 mensagens curtas e naturais.
 - Cada mensagem tem um único assunto (saudação, contexto, pergunta, CTA).
@@ -861,7 +913,9 @@ Escreva a sequência de mensagens.`;
       : [];
 
     // ---------- CAMADA 8: Validação / Autocrítica ----------
-    const validatorSystem = `Você é um revisor crítico de mensagens de vendas no WhatsApp.
+    const validatorSystem = isSupport ? `${SUPPORT_RULES}
+Revise as mensagens de suporte: respondiam à solicitação, mantiveram contexto, usaram somente materiais oficiais e respeitaram a confirmação da resolução?
+Reescreva se necessário. Nunca inclua análise interna nas mensagens finais. Responda SOMENTE JSON: {"aprovado":boolean,"checklist":{},"mensagens_finais":[string],"motivo":string}` : `Você é um revisor crítico de mensagens de vendas no WhatsApp.
 Checklist: evitou qualquer tentativa de fechar venda, cobrança ou link de pagamento? conduziu para reunião agendada ou para o aceite da proposta? respondeu o lead? avançou a negociação? manteve contexto? usou o nome conhecido sem perguntar novamente? evitou perguntar fatos já presentes na análise/memória/histórico? identificou ou avançou respeitosamente até o decisor? objetivo continua vivo? soa humano? mensagens curtas? educada? não insistiu demais? criou valor? conectou dor ao produto certo sem inventar? toda pergunta de avanço tem exatamente duas alternativas reais? horários vieram da agenda? gatilho comercial tem fundamento explícito? respeitou eventual recusa? tem próximo passo?
 Se reprovar em qualquer item, reescreva.
 REGRA ABSOLUTA: o campo "mensagens_finais" contém APENAS o texto que será enviado ao lead, escrito em segunda pessoa falando COM ele. Nunca coloque ali crítica, análise, instrução interna, comentário sobre "as mensagens propostas", nem frases como "é importante apresentar...". Toda crítica vai exclusivamente no campo "motivo".
@@ -919,7 +973,7 @@ ${historyText}`;
     // Regra fixa: com "nunca falar preço sem reunião", o SDR NUNCA informa valores.
     // Quando a reunião é confirmada o objetivo está concluído e a conversa sai do SDR.
     // (No modo venda direta, preços do catálogo são permitidos — a blindagem abaixo cuida disso.)
-    if (agent.situations?.preco === "nunca_sem_reuniao" && !isSalesMode) {
+    if (!isSupport && agent.situations?.preco === "nunca_sem_reuniao" && !isSalesMode) {
       const disclosedPrice = messages.some((text) => /(?:R\$\s*\d|\b\d+(?:[.,]\d{2})?\s*(?:reais|por m[eê]s|\/m[eê]s))/i.test(text));
       if (disclosedPrice) {
         console.error("[sdr-brain] blocked price disclosure (nunca_sem_reuniao)");
@@ -951,6 +1005,10 @@ ${historyText}`;
       : [];
     if (agent.strategy?.on_objection === "vendedor" && (detectedObjections.length > 0 || analysis?.passo_atual === "objecoes")) {
       written.proxima_acao = "chamar_vendedor";
+    }
+
+    if (isSupport && supportObjectiveCompleted(analysis, written.proxima_acao ?? analysis.proxima_acao, messages)) {
+      written.proxima_acao = "encerrar";
     }
 
     // ---------- AGENDAMENTO AUTOMÁTICO: Agenda + CRM + e-mail ao responsável ----------
@@ -1158,7 +1216,9 @@ ${historyText}`;
         const busyReschedule = busyDetected && (busyMode === "outro_horario" || busyMode === "aguardar") && followupsLeft && !refused;
 
         // Objetivo concluído: reunião confirmada na agenda encerra o ciclo do SDR.
-        const objectiveDone = Boolean(scheduled) || analysis?.objetivo_concluido === true;
+        const objectiveDone = isSupport
+          ? supportObjectiveCompleted(analysis, nextAction, messages)
+          : Boolean(scheduled) || analysis?.objetivo_concluido === true;
 
         let shouldScheduleFollowup = (nextAction === "followup" || refusalFollowup || busyReschedule) &&
           followupsLeft && !closeOnRefusal && !objectiveDone;
@@ -1173,7 +1233,7 @@ ${historyText}`;
         // selecionado (cada produto pode ter a sua); caso contrário, a do agente.
         const productProposal = selectedProduct?.proposal_file;
         const proposalFile = isSalesMode && productProposal?.path ? productProposal : agent.closing?.proposal_file;
-        const proposalObjective = normalizeObjective(agent.objective) === "proposta" || isSalesMode;
+        const proposalObjective = !isSupport && (normalizeObjective(agent.objective) === "proposta" || isSalesMode);
         const proposalAlreadySent = Boolean((session.memory as any)?.proposal_sent);
         if (
           objectiveDone && proposalObjective && proposalFile?.path &&
@@ -1301,6 +1361,17 @@ ${historyText}`;
           .eq("id", session.id)
           .eq("status", session.status);
 
+        if (isSupport && session.lead_id) {
+          const stageId = nextAction === "chamar_vendedor" ? agent.closing?.handoff_stage_id : objectiveDone ? agent.closing?.meeting_stage_id : null;
+          if (stageId) {
+            const { data: stage } = await supabase.from("pipeline_stages").select("id").eq("id", stageId).eq("owner_user_id", agent.owner_user_id).maybeSingle();
+            if (stage) {
+              const { error: moveError } = await supabase.from("leads").update({ pipeline_stage_id: stage.id }).eq("id", session.lead_id).eq("owner_user_id", agent.owner_user_id);
+              if (moveError) throw moveError;
+            }
+          }
+        }
+
         // ---------- Eventos comerciais (rastreabilidade do SDR vendedor) ----------
         if (isSalesMode) {
           const nextActionNow = written.proxima_acao ?? analysis.proxima_acao ?? "aguardar";
@@ -1381,4 +1452,6 @@ ${historyText}`;
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
-});
+}
+
+if (import.meta.main) Deno.serve(handleBrainRequest);
