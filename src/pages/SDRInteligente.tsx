@@ -166,7 +166,7 @@ export default function SDRInteligente() {
       .update({ status: next })
       .eq("id", agent.id);
     if (error) return toast.error("Não foi possível alterar o status");
-    toast.success(next === "active" ? "SDR ativado" : "SDR pausado");
+    toast.success(next === "active" ? "Agente ativado" : "Agente pausado");
     refresh();
   };
 
@@ -174,8 +174,8 @@ export default function SDRInteligente() {
     if (!deleteId) return;
     const { error } = await supabase.from("sdr_agents" as any).delete().eq("id", deleteId);
     setDeleteId(null);
-    if (error) return toast.error("Não foi possível excluir o SDR");
-    toast.success("SDR excluído");
+    if (error) return toast.error("Não foi possível excluir o agente");
+    toast.success("Agente excluído");
     refresh();
   };
 
@@ -186,7 +186,7 @@ export default function SDRInteligente() {
       onClick={() => navigate("/oportunidades/agentes/novo")}
     >
       {reachedLimit ? <Lock size={16} /> : <Plus size={16} />}
-      Criar novo SDR
+      Criar novo agente
     </Button>
   );
 
@@ -235,7 +235,7 @@ export default function SDRInteligente() {
                   </button>
                   <Badge variant="secondary" className="gap-1 h-7">
                     <Wifi size={12} />
-                    {agents.length} de {limit} SDRs
+                    {agents.length} de {limit} agentes
                   </Badge>
                 </div>
               </div>
@@ -247,8 +247,8 @@ export default function SDRInteligente() {
                   icon={Users}
                   label="Em atendimento"
                   value={String(analytics.inAttendance)}
-                  hint="Conversas ativas conduzidas pelos SDRs"
-                  emptyHint="Aparece quando o SDR iniciar um atendimento."
+                  hint="Conversas ativas conduzidas pelos agentes"
+                  emptyHint="Aparece quando o agente iniciar um atendimento."
                 />
                 <MetricCard
                   loading={loading}
@@ -271,7 +271,7 @@ export default function SDRInteligente() {
                   icon={TrendingUp}
                   label="Taxa de resposta"
                   value={`${analytics.replyRate.toFixed(1)}%`}
-                  hint="Leads que responderam ao SDR"
+                  hint="Leads que responderam ao agente"
                   emptyHint="Depende das primeiras respostas dos leads."
                 />
                 <MetricCard
@@ -306,7 +306,7 @@ export default function SDRInteligente() {
                         Desempenho comercial
                       </h2>
                       <p className="text-sm text-muted-foreground">
-                        Funil de vendas do SDR vendedor e bloqueios do motor de elegibilidade.
+                        Funil de vendas do agente vendedor e bloqueios do motor de elegibilidade.
                       </p>
                     </div>
                     <div className="flex gap-1">
@@ -376,10 +376,10 @@ export default function SDRInteligente() {
                 </div>
               )}
 
-              {/* Lista de SDRs */}
+              {/* Lista de agentes */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
                 <div>
-                  <h2 className="text-lg font-semibold">Lista de SDRs</h2>
+                  <h2 className="text-lg font-semibold">Lista de agentes</h2>
                   <p className="text-sm text-muted-foreground">
                     Gerencie, pause ou edite os agentes da sua operação.
                   </p>
@@ -391,11 +391,11 @@ export default function SDRInteligente() {
                         <span className="inline-block">{createButton}</span>
                       </TooltipTrigger>
                       <TooltipContent className="max-w-xs bg-popover">
-                        <p className="text-sm font-medium">Limite de SDRs atingido</p>
+                        <p className="text-sm font-medium">Limite de agentes atingido</p>
                         <p className="text-xs text-muted-foreground mt-1">
-                          Cada número de WhatsApp libera 1 SDR. Você tem {limit} número(s)
+                          Cada número de WhatsApp libera 1 agente. Você tem {limit} número(s)
                           disponível(is). Faça upgrade do plano ou compre números adicionais para
-                          criar mais SDRs.
+                          criar mais agentes.
                         </p>
                         <Button
                           size="sm"
@@ -417,16 +417,16 @@ export default function SDRInteligente() {
 
               {/* Lista */}
               {loading ? (
-                <p className="text-sm text-muted-foreground text-center py-8">Carregando SDRs...</p>
+                <p className="text-sm text-muted-foreground text-center py-8">Carregando agentes...</p>
               ) : agents.length === 0 && !storedDraft ? (
                 <Card className="p-10 text-center">
                   <Bot className="mx-auto text-muted-foreground mb-3" size={32} />
-                  <p className="font-medium">Nenhum SDR criado ainda</p>
+                  <p className="font-medium">Nenhum agente criado ainda</p>
                   <p className="text-sm text-muted-foreground mt-1">
-                    Crie seu primeiro SDR e deixe a IA conduzir as negociações.
+                    Crie seu primeiro agente e deixe a IA conduzir as negociações.
                   </p>
                   <Button className="mt-4 gap-2" onClick={() => navigate("/oportunidades/agentes/novo")}>
-                    <Plus size={16} /> Criar novo SDR
+                    <Plus size={16} /> Criar novo agente
                   </Button>
                 </Card>
               ) : (
@@ -436,7 +436,7 @@ export default function SDRInteligente() {
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="font-semibold truncate">
-                            {storedDraft.draft.name?.trim() || "SDR sem nome"}
+                            {storedDraft.draft.name?.trim() || "Agente sem nome"}
                           </p>
                           <p className="text-xs text-muted-foreground mt-0.5">
                             {SDR_OBJECTIVE_LABEL(storedDraft.draft.objective)}
@@ -562,9 +562,9 @@ export default function SDRInteligente() {
       <AlertDialog open={!!deleteId} onOpenChange={(v) => !v && setDeleteId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Excluir SDR?</AlertDialogTitle>
+            <AlertDialogTitle>Excluir agente?</AlertDialogTitle>
             <AlertDialogDescription>
-              Todo o histórico de atendimentos deste SDR será removido. Esta ação não pode ser
+              Todo o histórico de atendimentos deste agente será removido. Esta ação não pode ser
               desfeita.
             </AlertDialogDescription>
           </AlertDialogHeader>
