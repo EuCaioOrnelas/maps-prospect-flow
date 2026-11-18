@@ -16,7 +16,7 @@ export function NotificationsBell({ className }: { className?: string }) {
   } = useUnreadAnnouncements();
   const notifications = useUserNotifications();
   const unread = connectionAlerts + notifications.unreadCount;
-  const hasDisconnection = disconnectedNumbers.length > 0;
+  const hasDisconnection = connectionAlerts > 0;
 
   return (
     <div className={cn("relative shrink-0", className)}>

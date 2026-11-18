@@ -66,6 +66,7 @@ export const useUnreadAnnouncements = () => {
     };
 
     fetchData();
+    window.addEventListener('wiize:disconnection-dismissed', fetchData);
 
     // Subscribe to changes
     const channel = supabase
@@ -88,6 +89,7 @@ export const useUnreadAnnouncements = () => {
       .subscribe();
 
     return () => {
+      window.removeEventListener('wiize:disconnection-dismissed', fetchData);
       supabase.removeChannel(channel);
     };
   }, [user]);
@@ -100,12 +102,9 @@ export const useUnreadAnnouncements = () => {
       dismissed.push(numberId);
       localStorage.setItem(dismissedKey, JSON.stringify(dismissed));
     }
-    // Recalculate unread
-    const undismissedCount = disconnectedNumbers.filter(n => !dismissed.includes(n.id)).length;
-    setUnreadCount(prev => {
-      // Subtract 1 for the just-dismissed alert
-      return Math.max(0, prev - 1);
-    });
+    // Recalculate from the stored list so repeated dismissals never leave a stale badge.
+    setUnreadCount(disconnectedNumbers.filter(n => !dismissed.includes(n.id)).length);
+    window.dispatchEvent(new Event('wiize:disconnection-dismissed'));
   };
 
   const clearReconnectedDismissals = () => {

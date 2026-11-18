@@ -192,8 +192,11 @@ export const AnnouncementsDialog = ({ open, onOpenChange, disconnectedNumbers = 
                   Marcar como lidas
                 </Button>
               )}
-              {personal.length > 0 && (
-                <Button size="sm" variant="ghost" onClick={() => notifications?.clearAll()}>
+              {(personal.length > 0 || undismissedDisconnections.length > 0) && (
+                <Button size="sm" variant="ghost" onClick={() => {
+                  void notifications?.clearAll();
+                  undismissedDisconnections.forEach(n => handleDismissDisconnection(n.id));
+                }}>
                   <Trash2 className="w-4 h-4 mr-1" />
                   Limpar
                 </Button>
