@@ -3324,7 +3324,7 @@ export function WANodeConfigDrawer({ open, onOpenChange, node, onUpdate, onDelet
       )}
       <div
         className={cn(
-          "absolute top-0 left-0 z-50 h-full w-[400px] sm:w-[440px] bg-card border-r border-border flex flex-col transition-all duration-300 ease-out",
+          "absolute top-0 left-0 z-50 h-full w-full max-w-[440px] bg-card border-r border-border flex flex-col transition-all duration-300 ease-out",
           open ? "translate-x-0 shadow-2xl" : "-translate-x-full pointer-events-none"
         )}
         style={!open ? { boxShadow: 'none' } : undefined}
@@ -3343,12 +3343,12 @@ export function WANodeConfigDrawer({ open, onOpenChange, node, onUpdate, onDelet
             />
             <span className="text-[10px] text-muted-foreground/40 shrink-0 opacity-0 peer-focus:opacity-100 transition-opacity">{label.length}/30</span>
           </div>
-          <button
+          <Button variant="ghost" size="icon" aria-label="Fechar edição"
             onClick={() => onOpenChange(false)}
             className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-muted transition-colors shrink-0 z-10"
           >
             <X size={16} className="text-muted-foreground" />
-          </button>
+          </Button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 pr-3 space-y-5 scrollbar-thin">

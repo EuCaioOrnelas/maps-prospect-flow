@@ -272,7 +272,7 @@ export default function WhatsAppFlowEditor() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const [hasChanges, setHasChanges] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768);
   const [testDialogOpen, setTestDialogOpen] = useState(false);
   const [resultsDialogOpen, setResultsDialogOpen] = useState(false);
   const [testResetVersion, setTestResetVersion] = useState(0);
@@ -763,7 +763,7 @@ export default function WhatsAppFlowEditor() {
     const handler = (e: KeyboardEvent) => {
       // Text fields keep native editing commands, including undo/redo and clipboard.
       if (e.defaultPrevented || isCanvasTextTarget(e.target) || isCanvasTextTarget(document.activeElement)) return;
-      if (drawerOpen || editingEdge || testDialogOpen || resultsDialogOpen) return;
+      if (drawerOpen || editingEdge || testDialogOpen || resultsDialogOpen || document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return;
       const key = e.key.toLowerCase();
       if ((e.metaKey || e.ctrlKey) && key === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
       if ((e.metaKey || e.ctrlKey) && (key === "y" || (key === "z" && e.shiftKey))) { e.preventDefault(); redo(); }
@@ -1123,6 +1123,7 @@ export default function WhatsAppFlowEditor() {
             onConnect={onConnect}
             onNodeClick={onNodeClick}
             onNodeDoubleClick={onNodeDoubleClick}
+            onSelectionChange={({ nodes: selection }) => { setSelectedNode(selection[0] ?? null); setSelectedNodeIds(new Set(selection.map(n => n.id))); }}
             onPaneClick={() => { setSelectedNode(null); setSelectedNodeIds(new Set()); setContextMenu(null); }}
             onNodeContextMenu={onNodeContextMenu}
             onEdgeClick={(_event, edge) => {
@@ -1139,6 +1140,7 @@ export default function WhatsAppFlowEditor() {
             edgeTypes={edgeTypes}
             defaultEdgeOptions={defaultEdgeOptions}
             zoomOnDoubleClick={false}
+            minZoom={0.1}
             fitView
             fitViewOptions={{ padding: 0.3 }}
             proOptions={{ hideAttribution: true }}

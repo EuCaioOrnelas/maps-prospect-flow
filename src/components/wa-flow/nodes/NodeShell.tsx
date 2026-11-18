@@ -1,6 +1,7 @@
 import { MoreVertical } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 /**
  * Card padrão dos blocos do canvas de Fluxos.
@@ -52,7 +53,16 @@ export function NodeShell({
             <p className="text-[11px] text-muted-foreground/60 italic leading-tight mt-0.5">{placeholder}</p>
           ) : null}
         </div>
-        <MoreVertical size={15} className="text-muted-foreground/50 shrink-0" />
+        <Button
+          variant="ghost" size="icon" className="nodrag nopan h-7 w-7 shrink-0 text-muted-foreground"
+          aria-label={`Opções de ${title}`} title="Opções do bloco"
+          onClick={(event) => {
+            event.stopPropagation();
+            const node = event.currentTarget.closest('.react-flow__node');
+            const bounds = event.currentTarget.getBoundingClientRect();
+            node?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: bounds.left, clientY: bounds.bottom }));
+          }}
+        ><MoreVertical size={15} /></Button>
       </div>
       {children}
     </div>
