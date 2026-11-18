@@ -2731,7 +2731,7 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
   const isPage = variant === "page";
 
   const footer = isPage ? (
-    <div className="flex items-center justify-between border-t border-border pt-5">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5 pb-12 sm:pb-0">
       <Button
         variant="ghost"
         onClick={() => (step === 1 ? onClose() : setStep(step - 1))}
@@ -2740,20 +2740,20 @@ export function SDRWizard({ open, onClose, onCreated, editing, variant = "dialog
       >
         {step === 1 ? "Cancelar" : "Voltar"}
       </Button>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 min-w-0">
         {!editing && (
-          <Button variant="outline" onClick={handleSaveDraft} disabled={saving} className="h-11 gap-2">
+          <Button variant="outline" onClick={handleSaveDraft} disabled={saving} className="h-11 gap-2 px-3 sm:px-4">
             <Save className="h-4 w-4" />
             Salvar rascunho
           </Button>
         )}
       {step < STEPS.length ? (
-        <Button onClick={() => setStep(step + 1)} disabled={!canProceed} className="px-8 h-11">
+        <Button onClick={() => setStep(step + 1)} disabled={!canProceed} className="px-3 sm:px-8 h-11">
           Continuar
           <ArrowRight className="h-4 w-4 ml-2" />
         </Button>
       ) : (
-        <Button onClick={handleSave} disabled={saving} className="px-8 h-11">
+        <Button onClick={handleSave} disabled={saving} className="px-3 sm:px-8 h-11">
           {saving ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : editing ? (
