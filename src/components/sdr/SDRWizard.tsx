@@ -823,7 +823,7 @@ function OnboardingShell({
         <div className="flex items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-2 text-sm font-medium text-foreground">
             <Bot className="h-4 w-4 text-primary" />
-            SDR Inteligente
+            Agentes de IA
           </div>
           <div className="flex items-center gap-3 text-xs text-muted-foreground">
             <span>

@@ -183,7 +183,7 @@ export default function SDRInteligente() {
     <Button
       className="gap-2"
       disabled={reachedLimit}
-      onClick={() => navigate("/oportunidades/sdr/novo")}
+      onClick={() => navigate("/oportunidades/agentes/novo")}
     >
       {reachedLimit ? <Lock size={16} /> : <Plus size={16} />}
       Criar novo SDR
@@ -193,7 +193,7 @@ export default function SDRInteligente() {
   return (
     <SidebarProvider>
       <SEO
-        title="SDR Inteligente | Wiize"
+        title="Agentes de IA | Wiize"
         description="Crie agentes de IA que conduzem negociações no WhatsApp até o objetivo final."
       />
       <div className="min-h-screen flex w-full bg-background relative overflow-hidden">
@@ -208,7 +208,7 @@ export default function SDRInteligente() {
                 <div>
                   <h1 className="font-display text-2xl sm:text-3xl font-bold flex items-center gap-2">
                     <Bot className="text-primary" size={28} />
-                    SDR Inteligente
+                    Agentes de IA
                   </h1>
                   <p className="text-muted-foreground mt-1 max-w-2xl">
                     Agentes de IA que interpretam cada mensagem, definem a estratégia e conduzem a
@@ -425,7 +425,7 @@ export default function SDRInteligente() {
                   <p className="text-sm text-muted-foreground mt-1">
                     Crie seu primeiro SDR e deixe a IA conduzir as negociações.
                   </p>
-                  <Button className="mt-4 gap-2" onClick={() => navigate("/oportunidades/sdr/novo")}>
+                  <Button className="mt-4 gap-2" onClick={() => navigate("/oportunidades/agentes/novo")}>
                     <Plus size={16} /> Criar novo SDR
                   </Button>
                 </Card>
@@ -461,7 +461,7 @@ export default function SDRInteligente() {
                             size="sm"
                             variant="outline"
                             className="gap-1.5 h-8"
-                            onClick={() => navigate("/oportunidades/sdr/novo")}
+                            onClick={() => navigate("/oportunidades/agentes/novo")}
                           >
                             <Pencil size={14} /> Continuar
                           </Button>
@@ -530,7 +530,7 @@ export default function SDRInteligente() {
                           <Button
                             size="sm"
                             variant="ghost"
-                            onClick={() => navigate(`/oportunidades/sdr/${a.id}/editar`)}
+                            onClick={() => navigate(`/oportunidades/agentes/${a.id}/editar`)}
                           >
                             <Pencil size={14} />
                           </Button>

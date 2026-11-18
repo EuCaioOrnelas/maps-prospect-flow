@@ -31,12 +31,12 @@ export default function SDRWizardPage() {
       });
   }, [id]);
 
-  const back = () => navigate("/oportunidades/sdr");
+  const back = () => navigate("/oportunidades/agentes");
 
   return (
     <SidebarProvider>
       <SEO
-        title={id ? "Editar SDR | Wiize" : "Novo SDR Inteligente | Wiize"}
+        title={id ? "Editar Agente de IA | Wiize" : "Novo Agente de IA | Wiize"}
         description="Configure seu agente de IA para conduzir negociações no WhatsApp."
       />
       <div className="min-h-screen flex w-full bg-background relative overflow-hidden">

@@ -3,11 +3,19 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 
 function RedirectKeepQuery({ to }: { to: string }) {
   const { search, hash } = useLocation();
   return <Navigate to={`${to}${search}${hash}`} replace />;
+}
+
+// Endereços antigos /oportunidades/sdr continuam funcionando e levam para /oportunidades/agentes.
+function SdrLegacyRedirect() {
+  const { id } = useParams();
+  const { search, hash } = useLocation();
+  const base = id ? `/oportunidades/agentes/${id}/editar` : "/oportunidades/agentes";
+  return <Navigate to={`${base}${search}${hash}`} replace />;
 }
 import { HelmetProvider } from "react-helmet-async";
 import ScrollToTop from "@/components/ScrollToTop";
@@ -386,9 +394,12 @@ const App = () => (
                 <Route path="/oportunidades" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
                 <Route path="/oportunidades/web" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><ProspeccaoWeb /></Suspense></ProtectedRoute>} />
                 <Route path="/oportunidades/gestao" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><OpportunitiesManagement /></Suspense></ProtectedRoute>} />
-                <Route path="/oportunidades/sdr" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><SDRInteligente /></Suspense></ProtectedRoute>} />
-                <Route path="/oportunidades/sdr/novo" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><SDRWizardPage /></Suspense></ProtectedRoute>} />
-                <Route path="/oportunidades/sdr/:id/editar" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><SDRWizardPage /></Suspense></ProtectedRoute>} />
+                <Route path="/oportunidades/agentes" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><SDRInteligente /></Suspense></ProtectedRoute>} />
+                <Route path="/oportunidades/agentes/novo" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><SDRWizardPage /></Suspense></ProtectedRoute>} />
+                <Route path="/oportunidades/agentes/:id/editar" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><SDRWizardPage /></Suspense></ProtectedRoute>} />
+                <Route path="/oportunidades/sdr" element={<SdrLegacyRedirect />} />
+                <Route path="/oportunidades/sdr/novo" element={<Navigate to="/oportunidades/agentes/novo" replace />} />
+                <Route path="/oportunidades/sdr/:id/editar" element={<SdrLegacyRedirect />} />
                 <Route path="/whatsapp" element={<Navigate to="/meta-campaigns" replace />} />
                 <Route path="/whatsapp/reports" element={<Navigate to="/dashboard" replace />} />
                 <Route path="/meta-campaigns" element={<ProtectedRoute><MetaCampaigns /></ProtectedRoute>} />

@@ -46,9 +46,12 @@ const TAB_TITLE_RULES: TabTitleRule[] = [
 
   { pattern: /^\/oportunidades\/web\/?$/, label: "Prospecção Web" },
   { pattern: /^\/oportunidades\/gestao\/?$/, label: "Gestão de Oportunidades" },
-  { pattern: /^\/oportunidades\/sdr\/novo\/?$/, label: "Novo SDR Inteligente" },
-  { pattern: /^\/oportunidades\/sdr\/[^/]+\/editar\/?$/, label: "Editar SDR Inteligente" },
-  { pattern: /^\/oportunidades\/sdr\/?$/, label: "SDR Inteligente" },
+  { pattern: /^\/oportunidades\/agentes\/novo\/?$/, label: "Novo Agente de IA" },
+  { pattern: /^\/oportunidades\/agentes\/[^/]+\/editar\/?$/, label: "Editar Agente de IA" },
+  { pattern: /^\/oportunidades\/agentes\/?$/, label: "Agentes de IA" },
+  { pattern: /^\/oportunidades\/sdr\/novo\/?$/, label: "Novo Agente de IA" },
+  { pattern: /^\/oportunidades\/sdr\/[^/]+\/editar\/?$/, label: "Editar Agente de IA" },
+  { pattern: /^\/oportunidades\/sdr\/?$/, label: "Agentes de IA" },
   { pattern: /^\/oportunidades\/?$/, label: "Prospecção IA" },
 
   { pattern: /^\/meta-campaigns\/?$/, label: "Campanhas" },

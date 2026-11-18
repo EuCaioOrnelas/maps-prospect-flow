@@ -34,12 +34,12 @@ export const FEATURE_CATALOG: FeatureDef[] = [
     routes: ["/dashboard"],
   },
   {
-    // Precisa vir ANTES de "oportunidades" — a rota /oportunidades/sdr é mais específica.
+    // Precisa vir ANTES de "oportunidades" — a rota /oportunidades/agentes é mais específica.
     key: "sdr_inteligente",
-    label: "SDR Inteligente (exclusivo Growth IA)",
+    label: "Agentes de IA (exclusivo Growth IA)",
     description:
-      "Agente SDR autônomo que conversa, qualifica, quebra objeções e agenda reuniões no WhatsApp.",
-    routes: ["/oportunidades/sdr"],
+      "Agentes de IA autônomos que conversam, qualificam, quebram objeções e agendam reuniões no WhatsApp.",
+    routes: ["/oportunidades/agentes", "/oportunidades/sdr"],
   },
   {
     key: "oportunidades",

@@ -105,7 +105,7 @@ export const AppSidebar = ({ profile, onWhatsAppClick }: AppSidebarProps) => {
 
   const isOnReportsPage = currentPath === "/dashboard" || currentPath === "/reports/prospeccao";
   const isOnCampaignsPage = currentPath === "/meta-campaigns";
-  const isOnOpportunitiesPage = currentPath === "/oportunidades" || currentPath === "/oportunidades/web" || currentPath === "/oportunidades/gestao" || currentPath === "/oportunidades/sdr";
+  const isOnOpportunitiesPage = currentPath === "/oportunidades" || currentPath === "/oportunidades/web" || currentPath === "/oportunidades/gestao" || currentPath === "/oportunidades/agentes" || currentPath === "/oportunidades/sdr";
   const isOnCrmPage = currentPath === "/crm" || currentPath === "/crm/inteligencia";
   const isOnAutomationPage = currentPath.startsWith("/fluxos");
   const isOnMetaPage = currentPath === "/meta" || currentPath.startsWith("/meta/") || currentPath === "/meta-campaigns" || currentPath.startsWith("/numeros");
@@ -379,16 +379,16 @@ export const AppSidebar = ({ profile, onWhatsAppClick }: AppSidebarProps) => {
                     {can("sdr_inteligente") && (
                     <li data-tour="sidebar-oportunidades-sdr">
                       <Link
-                        to="/oportunidades/sdr"
+                        to="/oportunidades/agentes"
                         className={cn(
                           "flex items-center gap-3 px-2.5 h-10 rounded-hover transition-colors duration-200",
-                          currentPath === "/oportunidades/sdr"
+                          currentPath === "/oportunidades/agentes" || currentPath === "/oportunidades/sdr"
                             ? "bg-sidebar-accent/60 text-primary font-medium"
                             : "text-sidebar-foreground/50 hover:text-sidebar-foreground hover:bg-sidebar-accent/50"
                         )}
                       >
                         <Bot size={20} className="shrink-0" />
-                        <span className="whitespace-nowrap truncate">SDR Inteligente</span>
+                        <span className="whitespace-nowrap truncate">Agentes de IA</span>
                       </Link>
                     </li>
                     )}
