@@ -30,3 +30,5 @@
 - Flow SDR nodes retain conversation ownership until the SDR finishes; dispatch validates the persisted execution/node and derives collected context server-side, ignoring automatic activation modes only for that node — why: prevents premature activation, forged context and competing replies.
 - Persist the SDR flow card as an ai_agent node with sdr_agent_id and claim execution via active-to-running compare-and-set — why: keeps existing enum/schema compatible and requires no risky production migration.
 - Commercial and support agents share the existing wizard and engine; objective='suporte' selects the support branch, free-text objective and optional FAQ, with confirmed resolution required — why: preserves legacy agents and account isolation without duplicate tables or runtime files.
+
+- Flow drafts allow a nullable connection in every creation entry point; number readiness is enforced at activation — why: disconnected accounts must still be able to design flows.

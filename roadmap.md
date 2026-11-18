@@ -31,3 +31,6 @@
 - [x] Transferir contexto no nó atingido, preservar chamadas por abordagem e restringir modo exclusivo a fluxos.
 - [x] Auditar isolamento, concorrência e continuidade; 31 testes de funções e 22 regressões de telas aprovados; cinco funções publicadas, sem envio real.
 - [ ] Confirmar conversa real com IA e WhatsApp: ambiente acessível não tem SDR/conexão/chave de IA de cliente; requer número de teste autorizado.
+
+# Criação de fluxos sem número
+- [x] Liberar rascunhos manuais e com IA sem conexão; dois testes do formulário passaram e exigências existentes de ativação foram preservadas. Salvamento real não foi conferido nesta rodada.

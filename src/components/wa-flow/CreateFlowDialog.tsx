@@ -72,17 +72,15 @@ export function CreateFlowDialog({ open, onOpenChange, initialMode, initialPromp
 
   const createBlank = useMutation({
     mutationFn: async () => {
-      if (!hasEligible) {
-        throw new Error("Conecte um número de Atendimento ou de Marketing antes de criar fluxos.");
-      }
+      if (!user) throw new Error("Entre na sua conta para criar o fluxo");
       const { data, error } = await supabase
         .from("wa_automation_flows")
         .insert({
-          user_id: user!.id,
+          user_id: user.id,
           name: "Novo Fluxo",
           channel,
           api_type: preferMeta ? "meta" : "evolution",
-          waba_connection_id: preferMeta ? defaultConnection!.id : defaultEvoConnection!.id,
+          waba_connection_id: defaultConnection?.id ?? defaultEvoConnection?.id ?? null,
         } as any)
         .select()
         .single();
@@ -103,19 +101,17 @@ export function CreateFlowDialog({ open, onOpenChange, initialMode, initialPromp
         throw new Error("Descreva o que deseja para o fluxo");
       }
 
-      if (!hasEligible) {
-        throw new Error("Conecte um número de Atendimento ou de Marketing antes de criar fluxos.");
-      }
+      if (!user) throw new Error("Entre na sua conta para criar o fluxo");
 
       // 1. Criar fluxo
       const { data: flow, error: flowErr } = await supabase
         .from("wa_automation_flows")
         .insert({
-          user_id: user!.id,
+          user_id: user.id,
           name: "Fluxo IA",
           channel,
           api_type: preferMeta ? "meta" : "evolution",
-          waba_connection_id: preferMeta ? defaultConnection!.id : defaultEvoConnection!.id,
+          waba_connection_id: defaultConnection?.id ?? defaultEvoConnection?.id ?? null,
         } as any)
         .select()
         .single();
@@ -173,10 +169,10 @@ export function CreateFlowDialog({ open, onOpenChange, initialMode, initialPromp
               <div className="mb-6 flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
                 <ShieldAlert className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
                 <div className="space-y-1">
-                  <p className="font-semibold text-amber-700">Conecte um número primeiro</p>
+                  <p className="font-semibold text-amber-700">Número necessário para ativar</p>
                   <p className="text-xs text-amber-700/80">
-                    Fluxos funcionam com o Número de Atendimento (QR code) ou com o Número de Marketing
-                    (Meta Cloud API com webhook verificado). Conecte um número na página Números.
+                    Você pode criar e editar seu fluxo agora. Para ativá-lo no WhatsApp, conecte um número
+                    de Atendimento ou de Marketing na página Números.
                   </p>
                 </div>
               </div>
@@ -186,7 +182,7 @@ export function CreateFlowDialog({ open, onOpenChange, initialMode, initialPromp
               {/* Blank */}
               <button
                 onClick={() => createBlank.mutate()}
-                disabled={createBlank.isPending || !hasEligible || gateLoading}
+                disabled={createBlank.isPending}
                 className="group relative flex flex-col items-center gap-4 p-6 rounded-xl border border-border bg-background hover:border-primary/40 hover:bg-primary/5 transition-all text-center disabled:opacity-50 disabled:cursor-not-allowed"
 
               >
@@ -203,8 +199,7 @@ export function CreateFlowDialog({ open, onOpenChange, initialMode, initialPromp
 
               {/* AI */}
               <button
-                onClick={() => hasEligible && setMode("ai")}
-                disabled={!hasEligible || gateLoading}
+                onClick={() => setMode("ai")}
                 className="group relative flex flex-col items-center gap-4 p-6 rounded-xl border border-emerald-500/30 bg-emerald-500/5 hover:border-emerald-500/60 hover:bg-emerald-500/10 transition-all text-center disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Badge className="absolute -top-2 right-3 bg-primary text-primary-foreground text-[10px] px-2.5 py-0.5 shadow-md">

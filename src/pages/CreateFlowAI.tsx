@@ -467,25 +467,24 @@ export default function CreateFlowAI() {
         throw new Error("__limit__");
       }
 
-      // Bind to a Meta WABA connection (Meta-only flows)
+      if (!user) throw new Error("Entre na sua conta para criar o fluxo");
+
+      // A connection is optional while drafting; activation validates the entry number.
       const { data: conns } = await supabase
         .from("user_waba_connections")
         .select("id, webhook_verified_at, status")
         .eq("provider", "meta")
-        .eq("user_id", user!.id)
+        .eq("user_id", user.id)
         .eq("status", "active");
       const eligible = (conns || []).find((c: any) => !!c.webhook_verified_at);
-      if (!eligible) {
-        throw new Error("Conecte um número Meta oficial com webhook verificado antes de criar fluxos com IA.");
-      }
 
       const { data: flow, error: flowErr } = await supabase
         .from("wa_automation_flows")
         .insert({
-          user_id: user!.id,
+          user_id: user.id,
           name: "Fluxo IA",
           api_type: "meta",
-          waba_connection_id: eligible.id,
+          waba_connection_id: eligible?.id ?? null,
         })
         .select()
         .single();
