@@ -389,10 +389,6 @@ export default function CRM() {
                   <div>
                     <div className="flex items-center gap-2">
                       <h1 className="text-lg sm:text-xl lg:text-2xl font-bold text-foreground">Pipeline</h1>
-                      <Badge variant="outline" className="bg-amber-500/10 text-amber-500 border-amber-500/30 text-[10px] sm:text-xs font-semibold gap-1">
-                        <FlaskConical className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
-                        BETA
-                      </Badge>
                     </div>
                     <p className="text-xs sm:text-sm text-muted-foreground">
                       Gestão completa de leads, vendas e receita do seu funil
@@ -654,7 +650,7 @@ export default function CRM() {
       />
 
       {/* Beta Warning Dialog */}
-      <Dialog open={showBetaWarning} onOpenChange={() => {}}>
+      <Dialog open={false && showBetaWarning} onOpenChange={() => {}}>
         <DialogContent className="sm:max-w-md w-[95vw] rounded-lg max-h-[90vh] overflow-y-auto" hideCloseButton onPointerDownOutside={(e) => e.preventDefault()} onEscapeKeyDown={(e) => e.preventDefault()}>
           <DialogHeader>
             <div className="flex items-center gap-3 mb-2">

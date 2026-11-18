@@ -110,14 +110,25 @@ export default function WhatsAppAutomations() {
     mutationFn: async () => {
       const meta = eligibleWaba[0];
       if (!user) throw new Error("Entre na sua conta para criar o fluxo");
+      let evo: { id: string } | null = null;
+      if (!meta) {
+        const { data: evos } = await supabase
+          .from("user_waba_connections")
+          .select("id")
+          .eq("user_id", user.id)
+          .eq("provider", "evolution")
+          .neq("status", "disconnected")
+          .limit(1);
+        evo = evos?.[0] ?? null;
+      }
       const { data, error } = await supabase
         .from("wa_automation_flows")
         .insert({
           user_id: user.id,
           owner_user_id: accountOwnerId || user.id,
           name: "Novo Fluxo",
-          api_type: "meta",
-          waba_connection_id: meta?.id ?? null,
+          api_type: meta || !evo ? "meta" : "evolution",
+          waba_connection_id: meta?.id ?? evo?.id ?? null,
         })
         .select()
         .single();
@@ -331,10 +342,6 @@ export default function WhatsAppAutomations() {
               <h1 className="text-2xl md:text-3xl font-bold text-foreground">
                 Fluxos de Automação
               </h1>
-              <Badge variant="outline" className="bg-amber-500/10 text-amber-500 border-amber-500/30 font-semibold gap-1">
-                <FlaskConical className="h-3 w-3" />
-                BETA
-              </Badge>
             </div>
             <p className="text-sm text-muted-foreground">
               {totalFlows > 0

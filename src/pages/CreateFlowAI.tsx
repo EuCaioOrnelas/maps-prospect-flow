@@ -477,14 +477,25 @@ export default function CreateFlowAI() {
         .eq("user_id", user.id)
         .eq("status", "active");
       const eligible = (conns || []).find((c: any) => !!c.webhook_verified_at);
+      let evo: { id: string } | null = null;
+      if (!eligible) {
+        const { data: evos } = await supabase
+          .from("user_waba_connections")
+          .select("id")
+          .eq("user_id", user.id)
+          .eq("provider", "evolution")
+          .neq("status", "disconnected")
+          .limit(1);
+        evo = evos?.[0] ?? null;
+      }
 
       const { data: flow, error: flowErr } = await supabase
         .from("wa_automation_flows")
         .insert({
           user_id: user.id,
           name: "Fluxo IA",
-          api_type: "meta",
-          waba_connection_id: eligible?.id ?? null,
+          api_type: eligible || !evo ? "meta" : "evolution",
+          waba_connection_id: eligible?.id ?? evo?.id ?? null,
         })
         .select()
         .single();
