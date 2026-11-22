@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, FileJson, Loader2, Upload, AlertTriangle } from "lucide-react";
+import { Download, FileJson, Loader2, Upload, AlertTriangle, CheckCircle2, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -18,6 +18,9 @@ export function FlowTransferDialog({ open, flowId, onOpenChange }: Props) {
   const [data, setData] = useState<FlowPackage | null>(null);
   const [name, setName] = useState("");
   const [filename, setFilename] = useState("");
+  const [fileSize, setFileSize] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const reading = useRef(0);
@@ -25,7 +28,7 @@ export function FlowTransferDialog({ open, flowId, onOpenChange }: Props) {
   const exporting = !!flowId;
   useEffect(() => {
     const version = ++reading.current;
-    setData(null); setName(""); setFilename(""); setError(""); setBusy(false);
+    setData(null); setName(""); setFilename(""); setFileSize(0); setDragging(false); dragDepth.current = 0; setError(""); setBusy(false);
     if (!open || !flowId) return;
     setBusy(true);
     exportSavedFlow(flowId).then((result) => { if (reading.current === version) { setData(result); setName(result.flow.name); } })
@@ -35,9 +38,9 @@ export function FlowTransferDialog({ open, flowId, onOpenChange }: Props) {
   }, [open, flowId]);
 
   async function selectFile(file?: File) {
-    if (!file) return;
+    if (!file || busy) return;
     const version = ++reading.current;
-    setBusy(true); setError(""); setData(null); setFilename(file.name);
+    setBusy(true); setError(""); setData(null); setName(""); setFilename(file.name); setFileSize(file.size);
     try {
       if (file.size > FLOW_FILE_MAX_BYTES) throw new Error("O arquivo deve ter até 10 MB.");
       const parsed = parseFlowFile(await file.text());
@@ -65,11 +68,30 @@ export function FlowTransferDialog({ open, flowId, onOpenChange }: Props) {
         <DialogTitle className="flex items-center gap-2"><FileJson className="h-5 w-5 text-primary" />{exporting ? "Exportar fluxo salvo" : "Importar fluxo"}</DialogTitle>
         <DialogDescription>{exporting ? "Arquivo portátil com a última versão salva do fluxo." : "Selecione um arquivo exportado pela Wiize. Uma nova cópia será criada na sua conta."}</DialogDescription>
       </DialogHeader>
-      {!exporting && <div className="space-y-2">
+      {!exporting && <div className="space-y-3">
         <Label htmlFor="flow-import-file">Arquivo do fluxo · JSON · até 10 MB</Label>
         <input ref={fileInput} id="flow-import-file" type="file" accept=".json,application/json" className="sr-only" tabIndex={-1} disabled={busy} onChange={(e) => { void selectFile(e.target.files?.[0]); e.target.value = ""; }} />
-        <Button variant="outline" disabled={busy} className="w-full justify-start gap-2" onClick={() => fileInput.current?.click()}><Upload className="h-4 w-4" />{filename ? "Trocar arquivo" : "Selecionar arquivo"}</Button>
-        {filename && <p className="text-xs text-muted-foreground break-all">{filename}</p>}
+        <div role="region" aria-label="Área para soltar arquivo de fluxo"
+          onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); if (!busy && e.dataTransfer.types.includes("Files")) { dragDepth.current++; setDragging(true); } }}
+          onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = busy ? "none" : "copy"; }}
+          onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragging(false); }}
+          onDrop={(e) => {
+            e.preventDefault(); e.stopPropagation(); dragDepth.current = 0; setDragging(false);
+            if (busy) return;
+            const files = e.dataTransfer.files;
+            if (files.length > 1) { setError("Selecione apenas um arquivo de fluxo por vez."); return; }
+            if (files.length === 1) void selectFile(files[0]);
+          }}
+          className={`flex min-h-[164px] flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed p-5 text-center transition-colors ${dragging ? "border-primary bg-primary/10" : "border-border bg-muted/30"} ${busy ? "opacity-60" : ""}`}>
+          <Upload className="h-7 w-7 text-primary" aria-hidden="true" />
+          <p className="text-sm font-medium text-foreground">{dragging ? "Solte o arquivo aqui" : "Arraste seu arquivo de fluxo aqui"}</p>
+          <Button variant="outline" disabled={busy} className="gap-2" onClick={() => fileInput.current?.click()}><FileJson className="h-4 w-4" />{filename ? "Trocar arquivo" : "Selecionar arquivo"}</Button>
+        </div>
+        {filename && <div className="flex items-center gap-3 rounded-lg border border-border p-3" aria-live="polite">
+          {data ? <CheckCircle2 className="h-5 w-5 shrink-0 text-primary" /> : <FileJson className="h-5 w-5 shrink-0 text-muted-foreground" />}
+          <div className="min-w-0 flex-1"><p className="break-all text-sm font-medium">{filename}</p><p className="text-xs text-muted-foreground">{fileSize < 1024 * 1024 ? `${Math.max(1, Math.ceil(fileSize / 1024))} KB` : `${(fileSize / (1024 * 1024)).toFixed(1)} MB`}{data ? " · Arquivo validado" : ""}</p></div>
+          <Button variant="ghost" size="icon" disabled={busy} aria-label="Remover arquivo selecionado" onClick={() => { reading.current++; setData(null); setFilename(""); setFileSize(0); setName(""); setError(""); }}><X className="h-4 w-4" /></Button>
+        </div>}
       </div>}
       {busy && <div role="status" className="flex items-center gap-2 py-3 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />{exporting ? "Preparando arquivo..." : data ? "Criando sua cópia..." : "Validando arquivo..."}</div>}
       {error && <p role="alert" className="text-sm text-destructive break-words">{error}</p>}
