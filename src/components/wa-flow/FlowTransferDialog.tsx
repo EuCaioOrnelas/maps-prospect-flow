@@ -71,7 +71,7 @@ export function FlowTransferDialog({ open, flowId, onOpenChange }: Props) {
       {!exporting && <div className="space-y-3">
         <Label htmlFor="flow-import-file">Arquivo do fluxo · JSON · até 10 MB</Label>
         <input ref={fileInput} id="flow-import-file" type="file" accept=".json,application/json" className="sr-only" tabIndex={-1} disabled={busy} onChange={(e) => { void selectFile(e.target.files?.[0]); e.target.value = ""; }} />
-        <div role="region" aria-label="Área para soltar arquivo de fluxo"
+        <button type="button" disabled={busy} onClick={() => fileInput.current?.click()}
           onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); if (!busy && e.dataTransfer.types.includes("Files")) { dragDepth.current++; setDragging(true); } }}
           onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = busy ? "none" : "copy"; }}
           onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragging(false); }}
@@ -82,11 +82,12 @@ export function FlowTransferDialog({ open, flowId, onOpenChange }: Props) {
             if (files.length > 1) { setError("Selecione apenas um arquivo de fluxo por vez."); return; }
             if (files.length === 1) void selectFile(files[0]);
           }}
-          className={`flex min-h-[164px] flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed p-5 text-center transition-colors ${dragging ? "border-primary bg-primary/10" : "border-border bg-muted/30"} ${busy ? "opacity-60" : ""}`}>
+          className={`flex w-full min-h-[164px] flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed p-5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed ${dragging ? "border-primary bg-primary/10" : "border-border bg-muted/30 hover:border-primary/60 hover:bg-muted/50"} ${busy ? "opacity-60" : ""}`}>
           <Upload className="h-7 w-7 text-primary" aria-hidden="true" />
-          <p className="text-sm font-medium text-foreground">{dragging ? "Solte o arquivo aqui" : "Arraste seu arquivo de fluxo aqui"}</p>
-          <Button variant="outline" disabled={busy} className="gap-2" onClick={() => fileInput.current?.click()}><FileJson className="h-4 w-4" />{filename ? "Trocar arquivo" : "Selecionar arquivo"}</Button>
-        </div>
+          <p className="text-sm font-medium text-foreground">{dragging ? "Solte o arquivo aqui" : filename ? "Solte outro arquivo ou clique aqui" : "Arraste seu arquivo de fluxo aqui ou clique aqui"}</p>
+          <span className="inline-flex items-center gap-2 rounded-md border border-input bg-background px-3 py-1.5 text-sm font-medium shadow-sm"><FileJson className="h-4 w-4" />{filename ? "Trocar arquivo" : "Selecionar arquivo"}</span>
+          <span className="text-xs text-muted-foreground">Você também pode clicar nesta área para escolher o arquivo</span>
+        </button>
         {filename && <div className="flex items-center gap-3 rounded-lg border border-border p-3" aria-live="polite">
           {data ? <CheckCircle2 className="h-5 w-5 shrink-0 text-primary" /> : <FileJson className="h-5 w-5 shrink-0 text-muted-foreground" />}
           <div className="min-w-0 flex-1"><p className="break-all text-sm font-medium">{filename}</p><p className="text-xs text-muted-foreground">{fileSize < 1024 * 1024 ? `${Math.max(1, Math.ceil(fileSize / 1024))} KB` : `${(fileSize / (1024 * 1024)).toFixed(1)} MB`}{data ? " · Arquivo validado" : ""}</p></div>
