@@ -510,16 +510,6 @@ export const AppSidebar = ({ profile, onWhatsAppClick }: AppSidebarProps) => {
             </li>
             )}
 
-            <li data-tour="sidebar-pagamentos">
-              <SidebarNavItem
-                title="Pagamentos"
-                icon={Receipt}
-                onClick={handlePaymentsClick}
-                isExpanded={isExpanded}
-                tooltip="Pagamentos"
-              />
-            </li>
-
             {/* Chat */}
             {can("chat") && (
             <li data-tour="sidebar-chat">
@@ -640,6 +630,16 @@ export const AppSidebar = ({ profile, onWhatsAppClick }: AppSidebarProps) => {
                 isActive={currentPath.startsWith("/ajuda")}
                 isExpanded={isExpanded}
                 tooltip="Central de Ajuda"
+              />
+            </li>
+
+            <li data-tour="sidebar-pagamentos">
+              <SidebarNavItem
+                title="Pagamentos"
+                icon={Receipt}
+                onClick={handlePaymentsClick}
+                isExpanded={isExpanded}
+                tooltip="Pagamentos"
               />
             </li>
 
