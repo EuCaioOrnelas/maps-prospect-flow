@@ -378,7 +378,7 @@ export default function WhatsAppFlowEditor() {
 
     const mappedNodes: Node[] = dbNodes.map((n: any) => ({
       id: n.id,
-      type: n.node_type === "ai_agent" && (n.config as any)?.sdr_agent_id ? "sdr" : n.node_type,
+      type: n.node_type === "ai_agent" && ((n.config as any)?.sdr_agent_id || (n.config as any)?.agent_kind === "sdr") ? "sdr" : n.node_type,
       position: { x: n.position_x, y: n.position_y },
       data: { label: n.name, config: n.config || {} },
     }));

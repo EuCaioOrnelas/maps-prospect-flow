@@ -1,4 +1,8 @@
 # Controle manual de acesso no usuário
+# Exportação e importação de fluxos
+- [x] Adicionar arquivo versionado, validação e revisão antes de criar uma cópia desativada na própria conta.
+- [x] Preservar blocos, caminhos e regras, separando vínculos exclusivos da conta e sem copiar históricos ou credenciais.
+- [x] Testar download e reimportação real com conta temporária: 5 blocos/4 caminhos, duas cópias em rascunho e ChatWeb desativado; 24 testes passaram, inclusive falha de salvamento/limpeza. Desktop/celular sem erro. Arquivos listados em docs/flow-transfer-auditoria.md.
 # Organização do canvas de fluxos
 - [x] Revisar todos os cards e atalhos compartilhados; 18 cards abertos nos dois temas em computador/celular, com Ctrl+Z nativo e sem erros. Corrigidos menu de opções, largura móvel, zoom mínimo e foco do atalho compartilhado da barra lateral.
 - [x] Melhorar caminhos das linhas, seleção e cópia, foco dos atalhos e contraste da grade; 10 testes passaram e sessão temporária confirmou clique simples/duplo, botão direito, copiar/colar, desfazer e Ctrl+Z nativo no campo. Linha contornando card conferida no computador; renderização também conferida no celular.

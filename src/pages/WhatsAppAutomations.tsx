@@ -36,6 +36,8 @@ import { ShieldAlert, Globe, Settings2, PowerOff, Repeat, ShieldCheck } from "lu
 import { DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { ActivateChatWebDialog } from "@/components/chatweb/ActivateChatWebDialog";
 import { subDays } from "date-fns";
+import { FlowTransferDialog } from "@/components/wa-flow/FlowTransferDialog";
+import { Download, Upload } from "lucide-react";
 
 const statusLabels: Record<string, { label: string; color: string }> = {
   draft: { label: "Rascunho", color: "bg-muted text-muted-foreground" },
@@ -81,6 +83,7 @@ export default function WhatsAppAutomations() {
   const hasEligibleWaba = eligibleWaba.length > 0;
   const [showTemplatesDialog, setShowTemplatesDialog] = useState(false);
   const [templateSearch, setTemplateSearch] = useState("");
+  const [transfer, setTransfer] = useState<{ flowId?: string } | null>(null);
 
   const { data: flows = [], isLoading } = useQuery({
     queryKey: ["wa-automation-flows"],
@@ -337,7 +340,8 @@ export default function WhatsAppAutomations() {
 
         <main className="flex-1 p-4 md:p-6 max-w-5xl mx-auto w-full space-y-8">
           {/* Greeting */}
-          <div>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
             <div className="flex items-center gap-3 mb-1">
               <h1 className="text-2xl md:text-3xl font-bold text-foreground">
                 Fluxos de Automação
@@ -348,6 +352,8 @@ export default function WhatsAppAutomations() {
                 ? `Você tem ${totalFlows} fluxo${totalFlows > 1 ? "s" : ""} criado${totalFlows > 1 ? "s" : ""}.`
                 : "Comece criando seu primeiro fluxo de automação."}
             </p>
+            </div>
+            <Button variant="outline" onClick={() => setTransfer({})} className="gap-2"><Upload size={16} />Importar fluxo</Button>
           </div>
 
           {!gateLoading && !hasEligibleWaba && (
@@ -515,7 +521,7 @@ export default function WhatsAppAutomations() {
                           </div>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                              <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 opacity-0 group-hover:opacity-100">
+                              <Button variant="ghost" size="icon" aria-label={`Opções de ${flow.name}`} className="h-8 w-8 shrink-0">
                                 <MoreVertical size={14} />
                               </Button>
                             </DropdownMenuTrigger>
@@ -551,6 +557,9 @@ export default function WhatsAppAutomations() {
                                 </DropdownMenuItem>
                               )}
                               <DropdownMenuSeparator />
+                              <DropdownMenuItem onClick={() => setTransfer({ flowId: flow.id })}>
+                                <Download size={14} className="mr-2" /> Exportar fluxo
+                              </DropdownMenuItem>
                               <DropdownMenuItem onClick={() => duplicateFlow.mutate(flow)}>
                                 <Copy size={14} className="mr-2" /> Duplicar
                               </DropdownMenuItem>
@@ -611,6 +620,8 @@ export default function WhatsAppAutomations() {
             </Card>
           )}
         </main>
+
+        <FlowTransferDialog open={transfer !== null} flowId={transfer?.flowId} onOpenChange={(open) => { if (!open) setTransfer(null); }} />
 
         {/* Templates Dialog */}
         <Dialog open={showTemplatesDialog} onOpenChange={setShowTemplatesDialog}>
