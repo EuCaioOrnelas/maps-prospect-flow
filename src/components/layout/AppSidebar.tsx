@@ -59,6 +59,8 @@ import { profileHasFeature, type FeatureKey } from "@/lib/featurePermissions";
 import { planHasFeature, isLegacyPlanUser } from "@/lib/planAccess";
 import { useAccountRole } from "@/hooks/useAccountRole";
 import { roleHasPermission, type AccountPermission } from "@/lib/accountPermissions";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
 interface AppSidebarProps {
   profile?: {
@@ -99,6 +101,31 @@ export const AppSidebar = ({ profile, onWhatsAppClick }: AppSidebarProps) => {
     (profileHasFeature(authProfile as any, key) && planHasFeature(authProfile as any, key));
 
   const expandTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const paymentsOpening = useRef(false);
+
+  const handlePaymentsClick = async () => {
+    if (paymentsOpening.current) return;
+    paymentsOpening.current = true;
+    // Open during the click so browsers do not block navigation after the status request.
+    const tab = window.open("", "_blank");
+    if (tab) tab.opener = null;
+    try {
+      const { data, error } = await supabase.functions.invoke("wiize-pay-connect", {
+        body: { action: "status" },
+      });
+      if (error || data?.error) throw new Error("status_unavailable");
+      const destination = data?.connection?.status === "active"
+        ? "https://www.wiizepay.com/auth?modo=entrar"
+        : "https://www.wiizepay.com";
+      if (tab && !tab.closed) tab.location.href = destination;
+      else window.location.assign(destination);
+    } catch {
+      if (tab && !tab.closed) tab.close();
+      toast.error("Não foi possível verificar sua integração com a WiizePay. Tente novamente.");
+    } finally {
+      paymentsOpening.current = false;
+    }
+  };
 
   const isFreePlan = !profile?.plan || profile.plan === 'free';
   const currentPath = location.pathname;
@@ -459,12 +486,12 @@ export const AppSidebar = ({ profile, onWhatsAppClick }: AppSidebarProps) => {
             {can("crm") && (
             <li data-tour="sidebar-crm">
               <SidebarNavItem
-                title="CRM"
+                title="Contatos"
                 icon={Users}
                 url="/crm"
                 isActive={currentPath === "/crm"}
                 isExpanded={isExpanded}
-                tooltip="CRM"
+                tooltip="Contatos"
               />
             </li>
             )}
@@ -483,6 +510,15 @@ export const AppSidebar = ({ profile, onWhatsAppClick }: AppSidebarProps) => {
             </li>
             )}
 
+            <li data-tour="sidebar-pagamentos">
+              <SidebarNavItem
+                title="Pagamentos"
+                icon={Receipt}
+                onClick={handlePaymentsClick}
+                isExpanded={isExpanded}
+                tooltip="Pagamentos"
+              />
+            </li>
 
             {/* Chat */}
             {can("chat") && (
