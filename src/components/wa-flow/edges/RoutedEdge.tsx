@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { BaseEdge, EdgeLabelRenderer, useNodes, Position, type EdgeProps } from "@xyflow/react";
 import { routeFlowLine, roundedFlowPath, smoothFlowConnection } from "@/lib/flowCanvas";
 
@@ -9,6 +9,7 @@ const offset = (x: number, y: number, position: Position, distance: number) => (
 
 export function RoutedEdge(props: EdgeProps) {
   const { id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, markerEnd, style, selected } = props;
+  const arrowId = `flow-arrow-${useId().replace(/:/g, "")}`;
   // Reactive measurements include unrelated cards: moving any obstacle reroutes the connection.
   const nodes = useNodes();
   const route = useMemo(() => {
@@ -37,7 +38,12 @@ export function RoutedEdge(props: EdgeProps) {
 
   return (
     <>
-      <BaseEdge id={id} path={edgePath} markerEnd={markerEnd} style={style} className="wa-flow-line" />
+      <defs>
+        <marker id={arrowId} viewBox="0 0 12 12" refX={20} refY={6} markerWidth={12} markerHeight={12} markerUnits="userSpaceOnUse" orient="auto" overflow="visible">
+          <path d="M 2 2 L 10 6 L 2 10" className="wa-flow-line-arrow" />
+        </marker>
+      </defs>
+      <BaseEdge id={id} path={edgePath} markerEnd={markerEnd || `url(#${arrowId})`} style={style} className="wa-flow-line" />
       <path d={edgePath} className="wa-flow-line-continuity" fill="none" aria-hidden="true" pointerEvents="none" />
       {label && (
         <EdgeLabelRenderer>
