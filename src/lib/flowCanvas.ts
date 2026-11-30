@@ -6,6 +6,22 @@ export function isCanvasTextTarget(target: EventTarget | null): boolean {
 }
 
 const inside = (p: Point, r: FlowObstacle) => p.x > r.x && p.x < r.x + r.width && p.y > r.y && p.y < r.y + r.height;
+
+/** Prefer one continuous curve when no intervening card blocks it. */
+export function smoothFlowConnection(source: Point, target: Point, sourceDirection: Point, targetDirection: Point, cards: FlowObstacle[]) {
+  const reach = Math.min(180, Math.max(24, Math.hypot(target.x-source.x, target.y-source.y) * 0.45));
+  const a = { x: source.x + sourceDirection.x * reach, y: source.y + sourceDirection.y * reach };
+  const b = { x: target.x + targetDirection.x * reach, y: target.y + targetDirection.y * reach };
+  const sample = (t: number) => ({
+    x: (1-t)**3*source.x + 3*(1-t)**2*t*a.x + 3*(1-t)*t*t*b.x + t**3*target.x,
+    y: (1-t)**3*source.y + 3*(1-t)**2*t*a.y + 3*(1-t)*t*t*b.y + t**3*target.y,
+  });
+  const steps = Math.max(40, Math.ceil((Math.hypot(a.x-source.x,a.y-source.y)+Math.hypot(b.x-a.x,b.y-a.y)+Math.hypot(target.x-b.x,target.y-b.y))/4));
+  for (let i=1; i<steps; i++) {
+    if (cards.some(card => inside(sample(i/steps), { x: card.x-6, y: card.y-6, width: card.width+12, height: card.height+12 }))) return null;
+  }
+  return { path: `M ${source.x},${source.y} C ${a.x},${a.y} ${b.x},${b.y} ${target.x},${target.y}`, label: sample(0.5) };
+}
 export function segmentHitsObstacle(a: Point, b: Point, r: FlowObstacle): boolean {
   if (a.y === b.y) return a.y > r.y && a.y < r.y + r.height && Math.max(a.x, b.x) > r.x && Math.min(a.x, b.x) < r.x + r.width;
   return a.x > r.x && a.x < r.x + r.width && Math.max(a.y, b.y) > r.y && Math.min(a.y, b.y) < r.y + r.height;
@@ -49,6 +65,12 @@ export function routeFlowLine(start: Point, end: Point, cards: FlowObstacle[]): 
 }
 
 export function roundedFlowPath(points: Point[], cornerRadius = 8): { path: string; label: Point } {
+  // Redundant collinear stubs otherwise produce tiny staircase bends near handles.
+  points = points.filter((p,i) => i === 0 || p.x !== points[i-1].x || p.y !== points[i-1].y);
+  points = points.filter((p,i) => i === 0 || i === points.length-1 || !(
+    ((points[i-1].x === p.x && p.x === points[i+1].x) || (points[i-1].y === p.y && p.y === points[i+1].y)) &&
+    (p.x-points[i-1].x)*(points[i+1].x-p.x) + (p.y-points[i-1].y)*(points[i+1].y-p.y) >= 0
+  ));
   const first = points[0];
   if (!first) return { path: "", label: { x: 0, y: 0 } };
   let path = `M ${first.x},${first.y}`;

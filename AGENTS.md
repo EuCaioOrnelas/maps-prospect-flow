@@ -32,7 +32,7 @@
 - Commercial and support agents share the existing wizard and engine; objective='suporte' selects the support branch, free-text objective and optional FAQ, with confirmed resolution required — why: preserves legacy agents and account isolation without duplicate tables or runtime files.
 
 - Flow drafts allow a nullable connection in every creation entry point; number readiness is enforced at activation — why: disconnected accounts must still be able to design flows.
-- Flow canvas edges use measured-card obstacle routing with rounded orthogonal turns; text targets and open editors retain their own keyboard commands — why: large graphs stay readable and editing text cannot mutate canvas history.
+- Flow canvas edges prefer a clear cubic curve, route around measured intervening cards only when needed, and fall back locally for overlapping endpoints; text targets retain their keyboard commands — why: startup placeholders must not cause graph-wide detours or tiny staircase bends.
 - Flow canvas motion uses a CSS continuity overlay on the obstacle-routed path and non-positional card feedback, respecting reduced motion — why: direction stays legible without moving handles or delaying dragging.
 - Flow transfer uses a versioned portable JSON graph with regenerated IDs, draft-only creation and compensating deletion on failed imports; account bindings and secrets are excluded — why: reuses existing RLS-protected persistence without carrying another tenant's access or altering existing flows.
 - Portable SDR nodes retain agent_kind='sdr' until a destination agent is selected — why: missing account bindings must not turn a commercial/support block into a generic AI block.

@@ -1,5 +1,6 @@
 # Controle manual de acesso no usuário
 # Acabamento visual do canvas
+- [x] Corrigir desvios enormes na abertura e curvas rígidas: 12 testes aprovados e reprodução isolada no navegador confirmou curvas próximas e verticais sem desvio para card distante; fluxo do cliente não foi alterado nem validado com sua sessão.
 - [x] Trocar a grade por pontos, suavizar curvas e adicionar continuidade nas linhas sem alterar conectores.
 - [x] Oito regressões do traçado aprovadas; conta temporária confirmou curvas, continuidade, arraste e redução de movimento no editor real em computador. Dados de teste removidos. Conferência completa no escuro/celular ficou limitada pelo bloqueio de assinatura da conta temporária.
 # Exportação e importação de fluxos

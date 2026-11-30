@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { BaseEdge, EdgeLabelRenderer, useNodes, Position, type EdgeProps } from "@xyflow/react";
-import { routeFlowLine, roundedFlowPath } from "@/lib/flowCanvas";
+import { routeFlowLine, roundedFlowPath, smoothFlowConnection } from "@/lib/flowCanvas";
 
 const offset = (x: number, y: number, position: Position, distance: number) => ({
   x: x + (position === Position.Right ? distance : position === Position.Left ? -distance : 0),
@@ -8,23 +8,31 @@ const offset = (x: number, y: number, position: Position, distance: number) => (
 });
 
 export function RoutedEdge(props: EdgeProps) {
-  const { id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, markerEnd, style, selected } = props;
+  const { id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, markerEnd, style, selected } = props;
   // Reactive measurements include unrelated cards: moving any obstacle reroutes the connection.
   const nodes = useNodes();
   const route = useMemo(() => {
     const start = offset(sourceX, sourceY, sourcePosition, 28);
     const end = offset(targetX, targetY, targetPosition, 28);
-    const cards = nodes.filter(n => !n.hidden).map(n => ({
+    // Unmeasured placeholder sizes can falsely engulf the next handle during startup.
+    const measured = nodes.filter(n => !n.hidden && n.measured?.width && n.measured?.height);
+    const cards = measured.map(n => ({
       x: n.position.x, y: n.position.y,
-      width: n.measured?.width ?? n.width ?? 280,
-      height: n.measured?.height ?? n.height ?? 120,
+      width: n.measured?.width ?? 0,
+      height: n.measured?.height ?? 0,
     }));
+    const sourcePoint = { x: sourceX, y: sourceY }, targetPoint = { x: targetX, y: targetY };
+    const direct = smoothFlowConnection(sourcePoint, targetPoint,
+      offset(0, 0, sourcePosition, 1), offset(0, 0, targetPosition, 1),
+      cards.filter((_card, i) => measured[i].id !== source && measured[i].id !== target));
+    if (direct) return direct;
     const middle = routeFlowLine(start, end, cards);
-    // Overlapping cards can block an endpoint; retain a predictable orthogonal path.
-    const fallback = [start, { x: start.x, y: Math.min(...cards.map(c => c.y), start.y, end.y) - 40 },
-      { x: end.x, y: Math.min(...cards.map(c => c.y), start.y, end.y) - 40 }, end];
-    return roundedFlowPath([{ x: sourceX, y: sourceY }, ...(middle ?? fallback), { x: targetX, y: targetY }], 24);
-  }, [nodes, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition]);
+    // If cards overlap, stay local rather than detouring above the entire graph.
+    if (!middle) return smoothFlowConnection(sourcePoint, targetPoint,
+      offset(0, 0, sourcePosition, 1), offset(0, 0, targetPosition, 1), []);
+    return roundedFlowPath([sourcePoint, ...middle, targetPoint], 24);
+  }, [nodes, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition]);
+  if (!route) return null;
   const edgePath = route.path, labelX = route.label.x, labelY = route.label.y;
 
   return (
