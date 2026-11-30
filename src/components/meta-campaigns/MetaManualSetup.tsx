@@ -24,7 +24,6 @@ import { useAccountMembers } from "@/hooks/useAccountMembers";
 import { ResponsiblesPicker } from "@/components/meta/ResponsiblesPicker";
 import { useWabaResponsibles } from "@/hooks/useWabaResponsibles";
 import { startChatBackup } from "@/hooks/useChatBackup";
-import { META_GRAPH_BASE } from "@/lib/metaApi";
 
 interface MetaManualSetupProps {
   onConnectionSaved: (connection: WabaConnection | null) => void;
@@ -105,8 +104,8 @@ export const MetaManualSetup = ({ onConnectionSaved, isAddingExtra, embedded }: 
     if (!user) return;
 
     const cleanToken = accessToken.trim();
-    const cleanWaba = wabaId.trim();
-    const cleanPhone = phoneNumberId.trim();
+    const cleanWaba = cleanPhoneId(wabaId);
+    const cleanPhone = cleanPhoneId(phoneNumberId);
 
     if (!cleanToken || !cleanWaba || !cleanPhone) {
       setError("Preencha Access Token, WABA ID e Phone Number ID.");
@@ -121,140 +120,78 @@ export const MetaManualSetup = ({ onConnectionSaved, isAddingExtra, embedded }: 
     setSaving(true);
     setError(null);
 
-
     try {
-      // Validate token by fetching phone info from Meta
-      const validateRes = await fetch(
-        `${META_GRAPH_BASE}/${cleanPhoneId(cleanPhone)}?access_token=${encodeURIComponent(cleanToken)}`
-      );
-      const validateData = await validateRes.json();
-
-      if (validateData?.error) {
-        const meta = validateData.error;
-        const friendly =
-          meta.code === 190
-            ? "Token inválido ou expirado. Use um token permanente de System User."
-            : meta.code === 100
-            ? "Phone Number ID inválido. Confira se copiou o ID correto no Meta Business Suite."
-            : meta.message || "A Meta recusou os dados informados.";
-        throw new Error(friendly);
-      }
-
-      const displayPhone = validateData?.display_phone_number || null;
-
-      // Try to fetch business name (optional, doesn't block save)
-      let businessName: string | null = null;
-      try {
-        const wabaRes = await fetch(
-          `${META_GRAPH_BASE}/${cleanWaba}?access_token=${encodeURIComponent(cleanToken)}`
-        );
-        const wabaData = await wabaRes.json();
-        if (!wabaData?.error) businessName = wabaData?.name || null;
-      } catch {
-        // ignore — not critical
-      }
-
-      // Partial unique index não funciona com upsert/onConflict no PostgREST.
-      // Fazemos check manual para dar erro amigável quando o número já está em outra conta.
       const ownerId = accountOwnerId || user.id;
-      const { data: existing, error: existErr } = await supabase
-        .from("user_waba_connections")
-        .select("id, owner_user_id")
-        .eq("phone_number_id", cleanPhone)
-        .maybeSingle();
-
-      if (existErr) throw new Error(existErr.message);
-
-      if (existing && existing.owner_user_id && existing.owner_user_id !== ownerId) {
-        throw new Error(
-          "Este número (Phone Number ID) já está conectado em outra conta Wiize. Cada número só pode estar vinculado a uma conta por vez. Desconecte-o na outra conta antes de tentar novamente — se você não tem acesso à outra conta, fale com o suporte para liberar."
-        );
-      }
-
       const responsibleId = responsibleUserIds[0] ?? null;
+      const { data, error: functionError } = await supabase.functions.invoke("meta-webhook-config", {
+        body: {
+          action: "connect_manual",
+          access_token: cleanToken,
+          waba_id: cleanWaba,
+          phone_number_id: cleanPhone,
+          nickname: nickname.trim() || null,
+          responsible_user_id: responsibleId,
+        },
+      });
 
-      const payload: Record<string, any> = {
-        user_id: ownerId,
-        owner_user_id: ownerId,
-        waba_id: cleanWaba,
-        phone_number_id: cleanPhone,
-        access_token: cleanToken,
-        display_phone_number: displayPhone,
-        business_name: businessName,
-        nickname: nickname.trim() || null,
-        responsible_user_id: responsibleId,
-        status: "active",
-        raw_signup_data: { source: "manual" },
-      };
-
-      const op = existing?.id
-        ? await (supabase.from("user_waba_connections") as any).update(payload).eq("id", existing.id).select().single()
-        : await (supabase.from("user_waba_connections") as any).insert(payload).select().single();
-
-      const connection = op.data;
-      const dbError = op.error;
-
-      if (dbError) {
-        const msg = dbError.message || "";
-        if (msg.includes("duplicate key") || msg.includes("phone_number_id_uniq")) {
-          throw new Error("Este número já está conectado em outra conta Wiize. Desconecte-o lá antes de vincular aqui — ou fale com o suporte.");
+      if (functionError) {
+        let message = "Não foi possível concluir a conexão agora. Tente novamente.";
+        try {
+          const payload = await (functionError as any)?.context?.json?.();
+          message = payload?.message || payload?.error || message;
+        } catch {
+          // Mantém a mensagem compreensível quando não há corpo de erro.
         }
-        if (msg.includes("ON CONFLICT")) {
-          throw new Error("Erro temporário ao salvar. Atualize a página e tente de novo; se persistir, fale com o suporte.");
-        }
-        throw new Error(msg);
+        throw new Error(message);
+      }
+      if (!data?.success || !data.connection) {
+        throw new Error(data?.message || "A Meta não conseguiu validar os dados. Confira as informações e tente novamente.");
       }
 
-      // Persiste os responsáveis (N por número)
+      const connection = data.connection;
+      const displayPhone = connection.display_phone_number || null;
+      let responsiblesSaved = true;
       try {
-        if ((connection as any)?.id) {
-          await setNumberResponsibles((connection as any).id, responsibleUserIds);
-        }
+        await setNumberResponsibles(connection.id, responsibleUserIds);
       } catch {
-        // ignore
+        responsiblesSaved = false;
       }
 
-      // Try to subscribe webhook (best-effort)
-      try {
-        await fetch(`${META_GRAPH_BASE}/${cleanWaba}/subscribed_apps`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ access_token: cleanToken }),
-        });
-      } catch {
-        // ignore
-      }
-
+      const warning = !responsiblesSaved
+        ? " O número foi salvo, mas os responsáveis precisam ser revisados na edição do número."
+        : data.warning
+          ? ` ${data.warning}`
+          : "";
       toast({
         title: "Número conectado!",
-        description: `${displayPhone || cleanPhone} vinculado. Iniciando importação de contatos do CRM…`,
+        description: `${displayPhone || cleanPhone} vinculado. Iniciando importação de contatos do CRM…${warning}`,
       });
 
       clearDraft();
-
-      // Dispara backup CRM → Chat em background (não bloqueia UI)
       const label = nickname.trim() || displayPhone || cleanPhone;
       void startChatBackup({
-        connectionId: (connection as any).id,
+        connectionId: connection.id,
         ownerUserId: ownerId,
         responsibleUserId: responsibleId,
         connectionLabel: label,
       });
 
       onConnectionSaved({
-        id: (connection as any).id,
-        waba_id: (connection as any).waba_id,
-        phone_number_id: (connection as any).phone_number_id,
-        business_name: (connection as any).business_name,
-        display_phone_number: (connection as any).display_phone_number,
-        access_token: (connection as any).access_token,
-        status: (connection as any).status,
-        nickname: (connection as any).nickname,
+        id: connection.id,
+        waba_id: connection.waba_id,
+        phone_number_id: connection.phone_number_id,
+        business_name: connection.business_name,
+        display_phone_number: connection.display_phone_number,
+        access_token: cleanToken,
+        status: connection.status,
+        nickname: connection.nickname,
       });
-
     } catch (err: any) {
       console.error("[MetaManualSetup] Save error:", err);
-      setError(err.message || "Erro ao salvar conexão.");
+      const message = err?.message === "Failed to fetch"
+        ? "Não foi possível falar com o servidor da Wiize. Verifique sua internet e tente novamente; seus dados continuam preenchidos."
+        : err?.message || "Erro ao salvar conexão.";
+      setError(message);
     } finally {
       setSaving(false);
     }

@@ -41,3 +41,8 @@
 
 # Criação de fluxos sem número
 - [x] Liberar rascunhos manuais e com IA sem conexão; dois testes do formulário passaram e exigências existentes de ativação foram preservadas. Salvamento real não foi conferido nesta rodada.
+
+# Reconexão da API Oficial da Meta
+- [x] Substituir as chamadas diretas do navegador à Meta por validação no servidor, com erro compreensível.
+- [x] Reutilizar a conexão existente quando o número for recadastrado com novo Phone Number ID na mesma WABA.
+- [x] Validar com 3 testes da tela, checagem da função e teste autenticado real com token inválido: Meta código 190 exibido sem salvar; função publicada. Uma conexão válida exige as credenciais do cliente e não foi executada.

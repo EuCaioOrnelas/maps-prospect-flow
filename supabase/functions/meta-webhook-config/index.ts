@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
+import { z } from "npm:zod@3.25.76";
 
 const META_API_VERSION = Deno.env.get("META_API_VERSION") ?? "v25.0";
 const corsHeaders = {
@@ -212,6 +213,37 @@ function parseSubscribedAppLabels(apps: any[]) {
     .filter(Boolean) as string[];
 }
 
+const ManualConnectSchema = z.object({
+  action: z.literal("connect_manual"),
+  access_token: z.string().trim().min(10).max(10000),
+  waba_id: z.string().trim().regex(/^\d{5,30}$/),
+  phone_number_id: z.string().trim().regex(/^\d{5,30}$/),
+  nickname: z.string().trim().max(80).optional().nullable(),
+  responsible_user_id: z.string().uuid().optional().nullable(),
+});
+
+function manualGraphMessage(result: GraphResult, context: "phone" | "waba" | "phones") {
+  const code = result.error?.code;
+  if (result.status === 0) {
+    return "Não foi possível falar com a Meta agora. Aguarde alguns instantes e tente novamente; seus dados continuam preenchidos.";
+  }
+  if (code === 190) {
+    return "O Access Token foi recusado ou expirou. Gere um novo token permanente do System User com acesso ao WhatsApp e tente novamente.";
+  }
+  if (context === "phone" && (code === 100 || result.status === 404)) {
+    return "A Meta não encontrou esse Phone Number ID. Confirme se o número está ativo na Meta e copie novamente o Phone Number ID exibido no painel da conta do cliente.";
+  }
+  if ((context === "waba" || context === "phones") && (code === 100 || result.status === 404)) {
+    return "A Meta não encontrou essa conta WhatsApp Business (WABA) com o token informado. Confira o WABA ID e o acesso do System User à conta.";
+  }
+  if (result.status === 403 || code === 200) {
+    return "O token não tem permissão para acessar esse número. Dê Controle total ao System User na conta WhatsApp Business e gere um novo token com as permissões de gerenciamento e mensagens.";
+  }
+  return result.error?.message
+    ? `A Meta recusou os dados informados: ${result.error.message}`
+    : "A Meta não conseguiu validar os dados agora. Tente novamente em alguns instantes.";
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -255,6 +287,138 @@ Deno.serve(async (req) => {
 
     const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
     const action = body.action ?? "info";
+
+    // -------- Conexão manual validada no servidor --------
+    // O navegador não chama mais a Graph API diretamente: além de evitar erros
+    // genéricos de CORS/rede, isto permite explicar a recusa real da Meta.
+    if (action === "connect_manual") {
+      const parsed = ManualConnectSchema.safeParse(body);
+      if (!parsed.success) {
+        return json({ success: false, message: "Confira o token, o WABA ID e o Phone Number ID. Os dois IDs devem conter apenas números." }, 400);
+      }
+      const input = parsed.data;
+
+      const phone = await graphRequest(input.phone_number_id, input.access_token, {
+        params: { fields: "id,display_phone_number,verified_name" },
+      });
+      if (!phone.ok) {
+        return json({ success: false, message: manualGraphMessage(phone, "phone"), code: phone.error?.code ?? null });
+      }
+
+      const waba = await graphRequest(input.waba_id, input.access_token, {
+        params: { fields: "id,name" },
+      });
+      if (!waba.ok) {
+        return json({ success: false, message: manualGraphMessage(waba, "waba"), code: waba.error?.code ?? null });
+      }
+
+      const phoneNumbers = await graphRequest(`${input.waba_id}/phone_numbers`, input.access_token, {
+        params: { fields: "id,display_phone_number", limit: "100" },
+      });
+      if (!phoneNumbers.ok) {
+        return json({ success: false, message: manualGraphMessage(phoneNumbers, "phones"), code: phoneNumbers.error?.code ?? null });
+      }
+      const phones: any[] = Array.isArray(phoneNumbers.data?.data) ? phoneNumbers.data.data : [];
+      if (!phones.some((item) => String(item.id) === input.phone_number_id)) {
+        return json({
+          success: false,
+          message: "Esse Phone Number ID não pertence à WABA informada. Copie novamente os dois IDs da mesma conta em Contas do WhatsApp → seu número.",
+        });
+      }
+
+      if (input.responsible_user_id && input.responsible_user_id !== ownerId) {
+        const { data: responsibleMembership } = await admin
+          .from("account_members")
+          .select("user_id")
+          .eq("owner_user_id", ownerId)
+          .eq("user_id", input.responsible_user_id)
+          .eq("status", "active")
+          .maybeSingle();
+        if (!responsibleMembership) {
+          return json({ success: false, message: "O responsável selecionado não pertence à sua conta. Atualize a página e selecione novamente." }, 403);
+        }
+      }
+
+      const { data: phoneExisting, error: phoneExistingError } = await admin
+        .from("user_waba_connections")
+        .select("id, user_id, owner_user_id")
+        .eq("phone_number_id", input.phone_number_id)
+        .maybeSingle();
+      if (phoneExistingError) return json({ success: false, message: "Não foi possível conferir a conexão existente. Tente novamente." }, 500);
+
+      const phoneOwner = phoneExisting?.owner_user_id ?? phoneExisting?.user_id;
+      if (phoneExisting && phoneOwner !== ownerId) {
+        return json({
+          success: false,
+          message: "Este número já está conectado em outra conta Wiize. Desconecte-o na outra conta antes de vinculá-lo aqui.",
+        });
+      }
+
+      // Remover e recadastrar um número na Meta pode mudar somente o Phone Number ID.
+      // A restrição UNIQUE(user_id, waba_id) exige atualizar a conexão antiga,
+      // em vez de inserir uma segunda linha para a mesma WABA.
+      const { data: wabaExisting, error: wabaExistingError } = await admin
+        .from("user_waba_connections")
+        .select("id, user_id, owner_user_id")
+        .eq("user_id", ownerId)
+        .eq("waba_id", input.waba_id)
+        .eq("provider", "meta")
+        .maybeSingle();
+      if (wabaExistingError) return json({ success: false, message: "Não foi possível localizar a conexão anterior desta WABA. Tente novamente." }, 500);
+      if (phoneExisting && wabaExisting && phoneExisting.id !== wabaExisting.id) {
+        return json({ success: false, message: "Há duas conexões antigas para estes dados. Para preservar o histórico, fale com o suporte antes de unir os cadastros." });
+      }
+      const existing = phoneExisting ?? wabaExisting;
+
+      const payload = {
+        user_id: ownerId,
+        owner_user_id: ownerId,
+        provider: "meta",
+        waba_id: input.waba_id,
+        phone_number_id: input.phone_number_id,
+        access_token: input.access_token,
+        display_phone_number: phone.data?.display_phone_number ?? null,
+        business_name: waba.data?.name ?? null,
+        nickname: input.nickname || null,
+        responsible_user_id: input.responsible_user_id ?? null,
+        status: "active",
+        raw_signup_data: { source: "manual_server", connected_at: new Date().toISOString() },
+      };
+      const selectedFields = "id, waba_id, phone_number_id, display_phone_number, business_name, status, nickname";
+      const operation = existing?.id
+        ? await admin.from("user_waba_connections").update(payload).eq("id", existing.id).select(selectedFields).single()
+        : await admin.from("user_waba_connections").insert(payload).select(selectedFields).single();
+
+      if (operation.error || !operation.data) {
+        console.error("[meta-webhook-config] manual connection save error", operation.error);
+        const duplicate = operation.error?.message?.includes("duplicate key");
+        return json({
+          success: false,
+          message: duplicate
+            ? "Este número ou esta WABA já está conectado. Atualize a lista de números e tente novamente."
+            : "A Meta validou os dados, mas não foi possível salvar a conexão. Tente novamente; nenhuma cobrança ou mensagem foi feita.",
+        });
+      }
+
+      let subscribe = await graphRequest(`${input.waba_id}/subscribed_apps`, input.access_token, {
+        method: "POST",
+        body: { subscribed_fields: REQUIRED_EVENTS },
+      });
+      if (!subscribe.ok) {
+        const fallback = await graphRequest(`${input.waba_id}/subscribed_apps`, input.access_token, { method: "POST" });
+        if (fallback.ok) subscribe = fallback;
+      }
+      const webhookVerifiedAt = subscribe.ok ? new Date().toISOString() : null;
+      await admin.from("user_waba_connections").update({ webhook_verified_at: webhookVerifiedAt }).eq("id", operation.data.id);
+
+      return json({
+        success: true,
+        connection: operation.data,
+        warning: subscribe.ok
+          ? null
+          : "O número foi salvo, mas a Meta não confirmou o webhook. Abra Meta → Configurações → Webhook e use Revalidar.",
+      });
+    }
 
     // -------- VALIDATE handshake against the live webhook --------
     if (action === "validate") {
