@@ -1,4 +1,7 @@
 # Controle manual de acesso no usuário
+# Acabamento visual do canvas
+- [x] Trocar a grade por pontos, suavizar curvas e adicionar continuidade nas linhas sem alterar conectores.
+- [x] Oito regressões do traçado aprovadas; conta temporária confirmou curvas, continuidade, arraste e redução de movimento no editor real em computador. Dados de teste removidos. Conferência completa no escuro/celular ficou limitada pelo bloqueio de assinatura da conta temporária.
 # Exportação e importação de fluxos
 - [x] Adicionar arquivo versionado, validação e revisão antes de criar uma cópia desativada na própria conta.
 - [x] Preservar blocos, caminhos e regras, separando vínculos exclusivos da conta e sem copiar históricos ou credenciais.

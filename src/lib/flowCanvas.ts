@@ -48,7 +48,7 @@ export function routeFlowLine(start: Point, end: Point, cards: FlowObstacle[]): 
   return null;
 }
 
-export function roundedFlowPath(points: Point[]): { path: string; label: Point } {
+export function roundedFlowPath(points: Point[], cornerRadius = 8): { path: string; label: Point } {
   const first = points[0];
   if (!first) return { path: "", label: { x: 0, y: 0 } };
   let path = `M ${first.x},${first.y}`;
@@ -59,7 +59,7 @@ export function roundedFlowPath(points: Point[]): { path: string; label: Point }
     if (length > longest) { longest = length; label = { x: (prev.x+p.x)/2, y: (prev.y+p.y)/2 }; }
     if (!next || length === 0) { path += ` L ${p.x},${p.y}`; continue; }
     const nextLength = Math.hypot(next.x-p.x, next.y-p.y);
-    const radius = Math.min(8, length/2, nextLength/2);
+    const radius = Math.min(cornerRadius, length/2, nextLength/2);
     const before = { x: p.x + (prev.x-p.x)*radius/length, y: p.y + (prev.y-p.y)*radius/length };
     const after = nextLength ? { x: p.x + (next.x-p.x)*radius/nextLength, y: p.y + (next.y-p.y)*radius/nextLength } : p;
     path += ` L ${before.x},${before.y} Q ${p.x},${p.y} ${after.x},${after.y}`;

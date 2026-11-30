@@ -7,6 +7,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import {
   ReactFlow,
   Background,
+  BackgroundVariant,
   Controls,
   addEdge,
   useNodesState,
@@ -132,7 +133,6 @@ const nodeTypes = {
 const defaultEdgeOptions = {
   animated: false,
   type: "routed" as const,
-  style: { strokeWidth: 2, stroke: "hsl(var(--muted-foreground) / 0.45)", strokeLinecap: "round" as const },
 };
 
 // Cores por categoria — espelhadas nos cards do canvas e no seletor de blocos.
@@ -1146,8 +1146,7 @@ export default function WhatsAppFlowEditor() {
             proOptions={{ hideAttribution: true }}
             className="bg-background"
           >
-            <Background color="var(--flow-grid-dot)" gap={24} size={1} variant={"dots" as any} />
-            <Background id="grid" color="var(--flow-grid-line)" gap={24} variant={"lines" as any} />
+            <Background color="var(--flow-grid-dot)" gap={24} size={1.25} variant={BackgroundVariant.Dots} />
             <Controls className="[&>button]:bg-card [&>button]:border-border [&>button]:text-foreground" />
           </ReactFlow>
           <div className="absolute top-4 right-4 z-10 flex items-center rounded-lg border border-border bg-card p-1 shadow-sm">

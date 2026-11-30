@@ -23,13 +23,14 @@ export function RoutedEdge(props: EdgeProps) {
     // Overlapping cards can block an endpoint; retain a predictable orthogonal path.
     const fallback = [start, { x: start.x, y: Math.min(...cards.map(c => c.y), start.y, end.y) - 40 },
       { x: end.x, y: Math.min(...cards.map(c => c.y), start.y, end.y) - 40 }, end];
-    return roundedFlowPath([{ x: sourceX, y: sourceY }, ...(middle ?? fallback), { x: targetX, y: targetY }]);
+    return roundedFlowPath([{ x: sourceX, y: sourceY }, ...(middle ?? fallback), { x: targetX, y: targetY }], 24);
   }, [nodes, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition]);
   const edgePath = route.path, labelX = route.label.x, labelY = route.label.y;
 
   return (
     <>
-      <BaseEdge id={id} path={edgePath} markerEnd={markerEnd} style={style} />
+      <BaseEdge id={id} path={edgePath} markerEnd={markerEnd} style={style} className="wa-flow-line" />
+      <path d={edgePath} className="wa-flow-line-continuity" fill="none" aria-hidden="true" pointerEvents="none" />
       {label && (
         <EdgeLabelRenderer>
           <div

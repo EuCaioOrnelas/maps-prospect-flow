@@ -43,8 +43,10 @@
     --destructive-foreground: 210 40% 98%;
 
     --border: 220 14% 16%;
-    --flow-grid-dot: hsl(var(--muted-foreground) / 0.22);
-    --flow-grid-line: hsl(var(--muted-foreground) / 0.07);
+    --flow-grid-dot: hsl(var(--muted-foreground) / 0.3);
+    --flow-line: hsl(var(--muted-foreground) / 0.38);
+    --flow-line-continuity: hsl(var(--muted-foreground) / 0.65);
+    --flow-node-drag-shadow: 0 8px 20px -12px hsl(var(--foreground) / 0.22);
     --input: 220 14% 16%;
     --ring: 158 72% 38%;
 
@@ -222,7 +224,6 @@
 
     --border: 220 13% 91%;
     --flow-grid-dot: hsl(var(--muted-foreground) / 0.32);
-    --flow-grid-line: hsl(var(--muted-foreground) / 0.13);
     --input: 220 13% 91%;
     --ring: 158 72% 32%;
 
@@ -2293,16 +2294,48 @@ html body[data-scroll-locked] {
   outline: 2px solid hsl(var(--primary));
   outline-offset: 3px;
 }
-.wa-flow-editor .react-flow__edge:hover .react-flow__edge-path,
-.wa-flow-editor .react-flow__edge.selected .react-flow__edge-path {
-  stroke: hsl(var(--primary)) !important;
-  stroke-width: 2.5;
+.wa-flow-editor .wa-flow-line {
+  stroke: var(--flow-line);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 180ms ease, stroke-width 180ms ease;
 }
-.wa-flow-editor .react-flow__edge.selected .react-flow__edge-path {
-  stroke-dasharray: 6 5;
-  animation: flow-selected-line 2s linear infinite;
+.wa-flow-editor .wa-flow-line-continuity {
+  stroke: var(--flow-line-continuity);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 3 93;
+  animation: flow-line-continuity 4s linear infinite;
+  opacity: 0.65;
+  transition: stroke 180ms ease, opacity 180ms ease;
 }
-@keyframes flow-selected-line { to { stroke-dashoffset: -22; } }
+.wa-flow-editor .react-flow__edge:hover .wa-flow-line,
+.wa-flow-editor .react-flow__edge.selected .wa-flow-line {
+  stroke: hsl(var(--primary) / 0.7);
+  stroke-width: 1.8;
+}
+.wa-flow-editor .react-flow__edge:hover .wa-flow-line-continuity,
+.wa-flow-editor .react-flow__edge.selected .wa-flow-line-continuity {
+  stroke: hsl(var(--primary));
+  opacity: 1;
+}
+.wa-flow-editor .react-flow__node > div {
+  animation: flow-card-arrive 220ms ease-out;
+  transition: box-shadow 180ms ease, border-color 180ms ease;
+}
+.wa-flow-editor .react-flow__node.dragging > div {
+  box-shadow: var(--flow-node-drag-shadow);
+}
+@keyframes flow-card-arrive {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes flow-line-continuity {
+  to { stroke-dashoffset: -96; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .wa-flow-editor .react-flow__edge.selected .react-flow__edge-path { animation: none; }
+  .wa-flow-editor .wa-flow-line-continuity { display: none; }
+  .wa-flow-editor .react-flow__node > div,
+  .wa-flow-editor .wa-flow-line { animation: none; transition: none; }
 }
