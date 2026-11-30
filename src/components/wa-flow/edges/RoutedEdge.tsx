@@ -40,7 +40,16 @@ export function RoutedEdge(props: EdgeProps) {
     if (!line || !edgePath) { setArrow(null); return; }
     const length = line.getTotalLength();
     if (length < 28) { setArrow(null); return; }
-    const distance = length - 16;
+    // Connected handles are 14px wide: meet their outer edge, not a floating gap.
+    const endpoint = line.getPointAtLength(length);
+    let low = Math.max(0, length - 28), high = length;
+    for (let i = 0; i < 20; i++) {
+      const middle = (low + high) / 2;
+      const point = line.getPointAtLength(middle);
+      if (Math.hypot(point.x-endpoint.x, point.y-endpoint.y) > 7) low = middle;
+      else high = middle;
+    }
+    const distance = (low + high) / 2;
     const tip = line.getPointAtLength(distance);
     const before = line.getPointAtLength(distance - 2);
     const after = line.getPointAtLength(distance + 2);
@@ -54,7 +63,7 @@ export function RoutedEdge(props: EdgeProps) {
       <BaseEdge id={id} path={edgePath} markerEnd={markerEnd} style={style} className="wa-flow-line" />
       <path ref={lineRef} d={edgePath} className="wa-flow-line-continuity" fill="none" aria-hidden="true" pointerEvents="none" />
       {arrow && (
-        <path d="M -5 -3 L 0 0 L -5 3" transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.angle})`} className="wa-flow-line-arrow" aria-hidden="true" pointerEvents="none" />
+        <path d="M -9 -5 L 0 0 L -9 5" transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.angle})`} className="wa-flow-line-arrow" aria-hidden="true" pointerEvents="none" />
       )}
       {label && (
         <EdgeLabelRenderer>
