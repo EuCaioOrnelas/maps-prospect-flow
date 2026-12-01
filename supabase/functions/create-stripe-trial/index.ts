@@ -53,10 +53,10 @@ const PLAN_NAMES: Record<string, string> = {
 // Sem isso, um preço arquivado/excluído derruba o cadastro com erro genérico.
 // Expansões opcionais do teste grátis (R$ 0 no teste, cobradas junto com o plano depois).
 // Mesmos price IDs atuais mapeados no stripe-webhook.
-const TRIAL_BUMP_PRICES: Record<string, { price: string; plans: string[]; column: string }> = {
-  numbers: { price: "price_1UNClcK8CM0R6xMM0uMtVjvX", plans: ["start", "growth", "scale"], column: "extra_numbers" },
-  contacts: { price: "price_1UNClwK8CM0R6xMMWVap9ge2", plans: ["start", "growth", "scale"], column: "extra_contacts_packs" },
-  opportunities: { price: "price_1UNCmEK8CM0R6xMMfGhL369a", plans: ["growth", "scale"], column: "extra_opportunities_packs" },
+const TRIAL_BUMP_PRICES: Record<string, { price: string; plans: string[]; column: string; unitAmount: number }> = {
+  numbers: { price: "price_1UNClcK8CM0R6xMM0uMtVjvX", plans: ["start", "growth", "scale"], column: "extra_numbers", unitAmount: 4900 },
+  contacts: { price: "price_1UNClwK8CM0R6xMMWVap9ge2", plans: ["start", "growth", "scale"], column: "extra_contacts_packs", unitAmount: 3900 },
+  opportunities: { price: "price_1UNCmEK8CM0R6xMMfGhL369a", plans: ["growth", "scale"], column: "extra_opportunities_packs", unitAmount: 9900 },
 };
 
 function trialBumpLines(planKey: string, raw: unknown): Array<{ price: string; quantity: number }> {
@@ -69,6 +69,18 @@ function trialBumpLines(planKey: string, raw: unknown): Array<{ price: string; q
     seen.add(def.price);
     return [{ price: def.price, quantity }];
   });
+}
+
+async function assertTrialBumpPrices(stripe: Stripe, lines: Array<{ price: string; quantity: number }>) {
+  for (const line of lines) {
+    const def = Object.values(TRIAL_BUMP_PRICES).find((entry) => entry.price === line.price);
+    const price = await stripe.prices.retrieve(line.price);
+    if (!def || !price.active || price.currency !== "brl" || price.unit_amount !== def.unitAmount ||
+      price.billing_scheme !== "per_unit" || price.recurring?.interval !== "month" ||
+      price.recurring?.interval_count !== 1 || price.recurring?.usage_type !== "licensed" || price.transform_quantity) {
+      throw new Error("PRICE_PENDING: O preço de um adicional está diferente do informado. Nenhuma assinatura foi criada; fale com o suporte.");
+    }
+  }
 }
 
 async function assertPriceUsable(stripe: Stripe, priceId: string, planKey: string) {
@@ -367,6 +379,8 @@ serve(async (req) => {
 
       let subscription = already;
       if (!subscription) {
+        const bumpLines = trialBumpLines(planKey, body.bumps);
+        await assertTrialBumpPrices(stripe, bumpLines);
         const customerEmail = email || normEmail((await stripe.customers.retrieve(customerId) as Stripe.Customer).email);
         if (customerEmail) await cancelOrphanTrialsForEmail(stripe, customerEmail);
 
@@ -376,7 +390,7 @@ serve(async (req) => {
 
         subscription = await stripe.subscriptions.create({
           customer: customerId,
-          items: [{ price: priceId }, ...trialBumpLines(planKey, body.bumps)],
+          items: [{ price: priceId }, ...bumpLines],
           trial_period_days: 7,
           default_payment_method: paymentMethodId,
           // Cartão já autenticado com 3DS: a cobrança do 8º dia roda off-session

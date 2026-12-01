@@ -3,6 +3,9 @@ import { trialBumpItems, monthlyAfterTrial, setupHelpUrl } from "./trialBumps";
 import { getBumpsForPlan } from "@/config/orderBumps";
 
 describe("trialBumps", () => {
+  it("seis números e cinco packs de contatos e oportunidades somam R$984 de adicionais", () => {
+    expect(monthlyAfterTrial(129, "growth", { numbers: 6, contacts: 5, opportunities: 5 })).toBe(1113);
+  });
   it("cinco adicionais multiplicam capacidade e preço por cinco", () => {
     const selection = { numbers: 5, contacts: 5, opportunities: 5 };
     const items = trialBumpItems("growth", selection);

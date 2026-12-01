@@ -76,9 +76,9 @@ export function TrialBumpsPicker({ planKey, value, onChange }: Props) {
                   </span>
                 </div>
                 <div className="mt-1.5" aria-live="polite" aria-atomic="true">
-                  <p className="text-xs leading-relaxed text-muted-foreground">{on ? `${q}× · ${total}` : `${perUnit} por adicional`}</p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">{on ? total : `${perUnit} por adicional`}</p>
                   <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                    <span className="font-semibold text-primary">R$ 0 no teste</span> · depois {brl(b.monthlyPriceCents * (q || 1))}/mês{q > 1 ? ` (${q} × ${brl(b.monthlyPriceCents)})` : " por adicional"}
+                    <span className="font-semibold text-primary">R$ 0 no teste</span> · depois {brl(b.monthlyPriceCents * (q || 1))}/mês{!on ? " por adicional" : ""}
                   </p>
                 </div>
               </div>

@@ -245,6 +245,9 @@ function SignupWithCardInner() {
         setState(d.state || "");
         setCardHolder(d.cardHolder || "");
         setAcceptedTerms(!!d.acceptedTerms);
+        if (d.planKey === planKey && d.bumps && typeof d.bumps === "object") {
+          setBumps({ ...emptyBumpSelection(), ...Object.fromEntries(trialBumpItems(planKey, d.bumps).map((item) => [item.id, item.quantity])) });
+        }
       } catch {
         /* draft corrompido — ignora */
       }
@@ -387,6 +390,8 @@ function SignupWithCardInner() {
           state,
           cardHolder,
           acceptedTerms,
+          planKey,
+          bumps,
         }),
       );
     } catch {
@@ -1000,7 +1005,13 @@ function SignupWithCardInner() {
                       />
                     )}
 
-                    <TrialBumpsPicker planKey={planKey} value={bumps} onChange={setBumps} />
+                    <TrialBumpsPicker planKey={planKey} value={bumps} onChange={(next) => {
+                      setBumps(next);
+                      try {
+                        const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || "{}");
+                        localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, planKey, bumps: next }));
+                      } catch { /* Sem armazenamento: mantém a seleção nesta tela. */ }
+                    }} />
 
                     <div className="rounded-xl border border-border/60 bg-muted/30 px-4 py-3 text-xs text-muted-foreground flex items-start gap-2">
                       <ShieldCheck size={14} className="text-primary shrink-0 mt-0.5" />

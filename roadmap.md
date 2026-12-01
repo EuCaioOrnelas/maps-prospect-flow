@@ -1,4 +1,7 @@
 # Controle manual de acesso no usuário
+# Adicionais do cadastro com teste
+- [x] Remover multiplicador repetido dos cards, preservando capacidade e total escolhidos; tela conferida em computador e celular.
+- [x] Conferir preços e quantidades na assinatura e proteger retomada após recarregar o cadastro; 18 testes aprovados, seleção mantida na tela após reload e função publicada. Nenhuma cobrança real realizada.
 # Acabamento visual do canvas
 - [x] Corrigir desvios enormes na abertura e curvas rígidas: 12 testes aprovados e reprodução isolada no navegador confirmou curvas próximas e verticais sem desvio para card distante; fluxo do cliente não foi alterado nem validado com sua sessão.
 - [x] Trocar a grade por pontos, suavizar curvas e adicionar continuidade nas linhas sem alterar conectores.
