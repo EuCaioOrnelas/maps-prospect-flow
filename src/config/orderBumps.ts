@@ -43,7 +43,7 @@ export const ORDER_BUMPS: OrderBumpDef[] = [
     id: "numbers",
     title: "Expansão de Atendimento",
     shortLabel: "Expansão de Atendimento: +1 Número e +1 Usuário",
-    description: "Conecte mais um número de WhatsApp e libere mais 1 usuário na conta para escalar atendimento e disparos.",
+    description: "Conecte +1 número de WhatsApp e libere +1 usuário na conta para escalar atendimento e disparos.",
     unit: "número + usuário",
     step: 1,
     monthlyPriceCents: 4900,
