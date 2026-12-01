@@ -51,6 +51,26 @@ const PLAN_NAMES: Record<string, string> = {
 
 // Confere se o preço existe e está ativo no Stripe antes de criar a assinatura.
 // Sem isso, um preço arquivado/excluído derruba o cadastro com erro genérico.
+// Expansões opcionais do teste grátis (R$ 0 no teste, cobradas junto com o plano depois).
+// Mesmos price IDs atuais mapeados no stripe-webhook.
+const TRIAL_BUMP_PRICES: Record<string, { price: string; plans: string[]; column: string }> = {
+  numbers: { price: "price_1UNClcK8CM0R6xMM0uMtVjvX", plans: ["start", "growth", "scale"], column: "extra_numbers" },
+  contacts: { price: "price_1UNClwK8CM0R6xMMWVap9ge2", plans: ["start", "growth", "scale"], column: "extra_contacts_packs" },
+  opportunities: { price: "price_1UNCmEK8CM0R6xMMfGhL369a", plans: ["growth", "scale"], column: "extra_opportunities_packs" },
+};
+
+function trialBumpLines(planKey: string, raw: unknown): Array<{ price: string; quantity: number }> {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  return raw.flatMap((item: any) => {
+    const def = TRIAL_BUMP_PRICES[String(item?.id)];
+    const quantity = Math.min(10, Math.floor(Number(item?.quantity) || 0));
+    if (!def || !def.plans.includes(planKey) || quantity <= 0 || seen.has(def.price)) return [];
+    seen.add(def.price);
+    return [{ price: def.price, quantity }];
+  });
+}
+
 async function assertPriceUsable(stripe: Stripe, priceId: string, planKey: string) {
   try {
     const price = await stripe.prices.retrieve(priceId);
@@ -286,6 +306,10 @@ serve(async (req) => {
         city: clean(p?.city),
         state: clean(p?.state),
       };
+      for (const def of Object.values(TRIAL_BUMP_PRICES)) {
+        const line = sub.items?.data?.find((i: any) => i.price?.id === def.price);
+        if (line) update[def.column] = line.quantity || 1;
+      }
       if (!prof.trial_start_at) update.trial_start_at = nowIso;
       // O cadastro só chega aqui com a caixa de termos marcada.
       if (!prof.terms_accepted_at) update.terms_accepted_at = nowIso;
@@ -352,7 +376,7 @@ serve(async (req) => {
 
         subscription = await stripe.subscriptions.create({
           customer: customerId,
-          items: [{ price: priceId }],
+          items: [{ price: priceId }, ...trialBumpLines(planKey, body.bumps)],
           trial_period_days: 7,
           default_payment_method: paymentMethodId,
           // Cartão já autenticado com 3DS: a cobrança do 8º dia roda off-session

@@ -9,6 +9,7 @@ import { TOUR_CONTENT } from "@/lib/tourContent";
 import { Button } from "@/components/ui/button";
 import { useConfetti } from "@/components/ui/confetti";
 import logoIconNew from "@/assets/logo-icon-new.png";
+import { SetupChoiceCard } from "@/components/onboarding/SetupChoiceCard";
 
 interface Rect {
   top: number;
@@ -816,6 +817,8 @@ function FinalStep({ title, body, onFinish, isReplay }: FinalStepProps) {
   const navigate = useNavigate();
   const [progress, setProgress] = useState(0);
   const publicDemo = window.location.pathname === "/tour-guiado";
+  // Antes do próximo passo, a pessoa escolhe: configurar sozinha ou pedir o setup à equipe.
+  const [stage, setStage] = useState<"choose" | "next">(publicDemo ? "next" : "choose");
 
   useEffect(() => {
     const tConfetti = setTimeout(() => fireSides(), 250);
@@ -849,6 +852,21 @@ function FinalStep({ title, body, onFinish, isReplay }: FinalStepProps) {
       return;
     }
   };
+
+  if (stage === "choose") {
+    return (
+      <div className="fixed inset-0 flex items-center justify-center px-4 pointer-events-auto" style={{ zIndex: 2147483646 }}>
+        <div className="relative w-full max-w-2xl max-h-[calc(100dvh-32px)] overflow-y-auto bg-card text-card-foreground border border-border rounded-panel shadow-2xl p-5 sm:p-8 animate-in fade-in zoom-in-95 duration-500">
+          <SetupChoiceCard onSelf={() => setStage("next")} />
+          <div className="text-center">
+            <button onClick={handleClose} className="mt-5 text-xs text-muted-foreground hover:text-foreground transition-colors">
+              Decidir depois
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

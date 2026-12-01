@@ -42,6 +42,9 @@ import { useStripe } from "@stripe/react-stripe-js";
 import { ResilientElements } from "@/components/checkout/ResilientElements";
 import { StripeCardForm, type StripeCardFormHandle } from "@/components/checkout/StripeCardForm";
 import { useRef } from "react";
+import { TrialBumpsPicker } from "@/components/checkout/TrialBumpsPicker";
+import { emptyBumpSelection, ORDER_BUMPS, type OrderBumpSelection } from "@/config/orderBumps";
+import { trialBumpItems, monthlyAfterTrial } from "@/lib/trialBumps";
 import { getPartnerReferralMetadata } from "@/hooks/usePartnerTracking";
 import { trackSignupStart, trackSignupComplete, trackTrialStarted } from "@/lib/analytics";
 
@@ -169,6 +172,7 @@ function SignupWithCardInner() {
   const plan = PLAN_INFO[planKey];
 
   const [step, setStep] = useState<1 | 2>(1);
+  const [bumps, setBumps] = useState<OrderBumpSelection>(emptyBumpSelection);
 
   // Account
   const [name, setName] = useState("");
@@ -406,6 +410,7 @@ function SignupWithCardInner() {
         setupIntentId: pending.setupIntentId,
         planKey: pending.planKey || planKey,
         email: cleanEmail,
+        bumps: trialBumpItems(pending.planKey || planKey, bumps),
       },
     });
     if (trialErr || trialRes?.error) {
@@ -995,6 +1000,8 @@ function SignupWithCardInner() {
                       />
                     )}
 
+                    <TrialBumpsPicker planKey={planKey} value={bumps} onChange={setBumps} />
+
                     <div className="rounded-xl border border-border/60 bg-muted/30 px-4 py-3 text-xs text-muted-foreground flex items-start gap-2">
                       <ShieldCheck size={14} className="text-primary shrink-0 mt-0.5" />
                       <p>
@@ -1016,7 +1023,7 @@ function SignupWithCardInner() {
                         <Link to="/terms" className="text-primary hover:underline" target="_blank">
                           Termos de Uso
                         </Link>{" "}
-                        e entendo que, caso eu não cancele pelo Perfil até {trialEndDate}, o plano de R$ {plan.monthly.toLocaleString("pt-BR")}/mês será ativado automaticamente.
+                        e entendo que, caso eu não cancele pelo Perfil até {trialEndDate}, o valor de R$ {monthlyAfterTrial(plan.monthly, planKey, bumps).toLocaleString("pt-BR")}/mês será ativado automaticamente.
                       </Label>
                     </div>
 
@@ -1075,9 +1082,18 @@ function SignupWithCardInner() {
                     <span className="text-muted-foreground">Hoje</span>
                     <span className="font-bold text-primary text-lg">R$ 0,00</span>
                   </div>
+                  {trialBumpItems(planKey, bumps).map((item) => {
+                    const def = ORDER_BUMPS.find((b) => b.id === item.id)!;
+                    return (
+                      <div key={item.id} className="flex items-center justify-between text-xs">
+                        <span className="text-muted-foreground">+ {def.title}{item.quantity > 1 ? ` (${item.quantity}x)` : ""}</span>
+                        <span className="font-semibold text-primary">R$ 0,00</span>
+                      </div>
+                    );
+                  })}
                   <div className="flex items-center justify-between pt-2 border-t border-border">
-                    <span className="text-muted-foreground text-xs">Após o 8º dia</span>
-                    <span className="font-semibold text-sm">R$ {plan.monthly.toLocaleString("pt-BR")}/mês</span>
+                    <span className="text-muted-foreground text-xs">Após o teste grátis</span>
+                    <span className="font-semibold text-sm">R$ {monthlyAfterTrial(plan.monthly, planKey, bumps).toLocaleString("pt-BR")}/mês</span>
                   </div>
                   <p className="text-[11px] text-muted-foreground pt-1 leading-relaxed">
                     Cancele quando quiser, em 1 clique pelo Perfil. Sem cobrança se cancelar antes do 8º dia.
