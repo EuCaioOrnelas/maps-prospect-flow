@@ -1,6 +1,8 @@
-import { Check, Minus, Plus, Sparkles } from "lucide-react";
+import { Minus, Plus, Sparkles } from "lucide-react";
 import { getBumpsForPlan, type OrderBumpId, type OrderBumpSelection } from "@/config/orderBumps";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 
 interface Props {
   planKey: string;
@@ -17,7 +19,7 @@ export function TrialBumpsPicker({ planKey, value, onChange }: Props) {
   const set = (id: OrderBumpId, q: number) => onChange({ ...value, [id]: Math.max(0, Math.min(10, q)) });
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-4 sm:p-5" data-testid="trial-bumps">
+    <div className="border-t border-border pt-4 sm:pt-5" data-testid="trial-bumps">
       <div className="flex items-center gap-2 mb-1">
         <Sparkles size={14} className="text-primary" />
         <h3 className="font-semibold text-sm">Personalize seu teste</h3>
@@ -31,50 +33,54 @@ export function TrialBumpsPicker({ planKey, value, onChange }: Props) {
           const q = value[b.id] || 0;
           const on = q > 0;
           const Icon = b.icon;
+          const perUnit = b.id === "numbers"
+            ? "+1 número de WhatsApp e +1 usuário"
+            : `+${b.step.toLocaleString("pt-BR")} ${b.unit}${b.id === "opportunities" ? "/mês" : " no CRM"}`;
+          const total = b.id === "numbers"
+            ? `+${q} ${q === 1 ? "número" : "números"} de WhatsApp e +${q} ${q === 1 ? "usuário" : "usuários"}`
+            : `+${(q * b.step).toLocaleString("pt-BR")} ${b.unit}${b.id === "opportunities" ? "/mês" : " no CRM"}`;
           return (
             <div
               key={b.id}
               className={cn(
-                "flex items-start gap-3 rounded-xl border p-3 transition-colors",
+                "flex items-start gap-3 rounded-lg border p-3 transition-colors",
                 on ? "border-primary/50 bg-primary/5" : "border-border hover:border-primary/30",
               )}
             >
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={on}
+              <Checkbox
+                checked={on}
                 aria-label={`Adicionar ${b.title}`}
-                onClick={() => set(b.id, on ? 0 : 1)}
-                className={cn(
-                  "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors",
-                  on ? "bg-primary border-primary text-primary-foreground" : "border-muted-foreground/40",
-                )}
-              >
-                {on && <Check size={13} strokeWidth={3} />}
-              </button>
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <Icon size={16} />
+                onCheckedChange={(checked) => set(b.id, checked === true ? 1 : 0)}
+                className="mt-1 h-5 w-5 shrink-0"
+              />
+              <div className="flex w-24 shrink-0 flex-col items-center gap-2 self-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <Icon size={22} strokeWidth={1.75} />
+                </div>
+                <div className="flex h-8 w-full items-center justify-between rounded-md border border-border bg-background" role="group" aria-label={`Quantidade de ${b.title}`}>
+                  <Button type="button" variant="ghost" size="icon" disabled={q === 0} aria-label={`Diminuir ${b.title}`} onClick={() => set(b.id, q - 1)} className="h-8 w-8 shrink-0 rounded-md p-0">
+                    <Minus />
+                  </Button>
+                  <span className="min-w-6 text-center text-xs font-semibold tabular-nums">{q}</span>
+                  <Button type="button" variant="ghost" size="icon" disabled={q === 10} aria-label={`Aumentar ${b.title}`} onClick={() => set(b.id, q + 1)} className="h-8 w-8 shrink-0 rounded-md p-0">
+                    <Plus />
+                  </Button>
+                </div>
+                <span className="text-[10px] text-muted-foreground">Quantidade</span>
               </div>
               <div className="min-w-0 flex-1">
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
                   <p className="text-sm font-semibold leading-tight">{b.title}</p>
-                  <div className="text-right shrink-0">
-                    <p className="text-sm font-bold text-primary leading-tight">R$ 0,00</p>
-                    <p className="text-[10px] text-muted-foreground">depois {brl(b.monthlyPriceCents)}/mês</p>
-                  </div>
+                  <p className="text-sm font-bold text-primary leading-tight">R$ 0,00 <span className="text-[10px] font-normal text-muted-foreground">no teste</span></p>
                 </div>
-                <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{b.description}</p>
-                {on && (
-                  <div className="mt-2 inline-flex items-center gap-1 rounded-lg border border-border bg-background p-0.5">
-                    <button type="button" aria-label="Diminuir" onClick={() => set(b.id, q - 1)} className="h-6 w-6 flex items-center justify-center rounded-md hover:bg-muted">
-                      <Minus size={12} />
-                    </button>
-                    <span className="min-w-6 text-center text-xs font-semibold tabular-nums">{q}</span>
-                    <button type="button" aria-label="Aumentar" onClick={() => set(b.id, q + 1)} className="h-6 w-6 flex items-center justify-center rounded-md hover:bg-muted">
-                      <Plus size={12} />
-                    </button>
-                  </div>
-                )}
+                <p className="mt-2 text-xs font-medium leading-relaxed">Cada adicional: {perUnit}.</p>
+                <p className="mt-1 text-xs text-muted-foreground leading-relaxed">Após o teste: {brl(b.monthlyPriceCents)}/mês por adicional.</p>
+                <div className="mt-2 border-t border-border/60 pt-2" aria-live="polite" aria-atomic="true">
+                  <p className={cn("text-xs font-semibold leading-relaxed", on ? "text-primary" : "text-muted-foreground")}>
+                    {on ? `${q}× adicionais · ${total}` : "Nenhum adicional selecionado"}
+                  </p>
+                  {on && <p className="mt-1 text-xs text-muted-foreground">Total após o teste: <span className="font-semibold text-foreground">{brl(b.monthlyPriceCents * q)}/mês</span></p>}
+                </div>
               </div>
             </div>
           );
