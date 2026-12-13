@@ -2025,13 +2025,17 @@ async function collectCandidates(cfg: Record<string, any>, ownerId: string): Pro
 
   const convCandidates = async (direction: "inbound" | "outbound" | "any", ageHours: number) => {
     const cutoff = hoursAgo(ageHours);
+    // Janela recente (tempo configurado + 72h): os mais recentes vêm primeiro,
+    // senão contas com muitas conversas antigas nunca chegavam às abordagens novas.
+    const floor = hoursAgo(ageHours + 72);
     let q = supabase
       .from("chat_conversations")
       .select("id,contact_phone,contact_name,last_message_at,last_message_direction")
       .eq("owner_user_id", ownerId)
       .eq("is_archived", false)
       .lte("last_message_at", cutoff)
-      .order("last_message_at", { ascending: true })
+      .gte("last_message_at", floor)
+      .order("last_message_at", { ascending: false })
       .limit(500);
     if (direction !== "any") q = q.eq("last_message_direction", direction);
     const { data } = await q;
