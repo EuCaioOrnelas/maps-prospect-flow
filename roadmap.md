@@ -1,3 +1,7 @@
+# Fila contínua de follow-up
+- [ ] Remover o teto de 500 conversas na busca, excluir em lote quem já entrou no fluxo e manter até 100 disparos por minuto.
+- [ ] Testar a continuação depois dos primeiros 500 e publicar o motor de fluxos.
+
 # Controle manual de acesso no usuário
 # Adicionais do cadastro com teste
 - [x] Remover multiplicador repetido dos cards, preservando capacidade e total escolhidos; tela conferida em computador e celular.

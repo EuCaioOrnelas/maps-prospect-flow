@@ -2005,11 +2005,16 @@ const SCHEDULED_TRIGGERS = [
   "lead_created",
 ];
 
+const CONVERSATION_PAGE_SIZE = 500;
+const SCHEDULED_SEND_LIMIT = 100;
+
 interface TriggerCandidate {
   phone: string;
   name: string | null;
   refId?: string | null;
   data?: Record<string, any>;
+  refChecked?: boolean;
+  audienceChecked?: boolean;
 }
 
 function hoursAgo(h: number) {
@@ -2019,7 +2024,41 @@ function minutesFromNow(m: number) {
   return new Date(Date.now() + m * 60_000).toISOString();
 }
 
-async function collectCandidates(cfg: Record<string, any>, ownerId: string): Promise<TriggerCandidate[]> {
+/** Remove em lote as referências que já geraram execução, sem consultar contato por contato. */
+async function excludeTriggeredRefs(flowId: string, candidates: TriggerCandidate[]): Promise<TriggerCandidate[]> {
+  const refs = [...new Set(candidates.map((c) => c.refId).filter(Boolean))] as string[];
+  if (!refs.length) return candidates.map((c) => ({ ...c, refChecked: true }));
+
+  const triggered = new Set<string>();
+  // URLs menores evitam estourar o limite do PostgREST em páginas de 500 conversas.
+  for (let i = 0; i < refs.length; i += 100) {
+    const chunk = refs.slice(i, i + 100);
+    const { data, error } = await supabase
+      .from("wa_flow_executions")
+      .select("trigger_data")
+      .eq("flow_id", flowId)
+      .in("trigger_data->>trigger_ref", chunk);
+    if (error) {
+      // O alreadyTriggered individual continua como proteção caso a leitura em lote falhe.
+      console.error("[wa-flow-runner] fila: falha ao excluir referências já processadas", flowId, error);
+      return candidates;
+    }
+    for (const row of data || []) {
+      const ref = (row as any)?.trigger_data?.trigger_ref;
+      if (ref) triggered.add(String(ref));
+    }
+  }
+
+  return candidates.filter((c) => !c.refId || !triggered.has(c.refId)).map((c) => ({ ...c, refChecked: true }));
+}
+
+export async function collectCandidates(
+  cfg: Record<string, any>,
+  ownerId: string,
+  flowId: string,
+  acceptCandidate?: (candidate: TriggerCandidate) => Promise<boolean>,
+  resultLimit = SCHEDULED_SEND_LIMIT,
+): Promise<TriggerCandidate[]> {
   const trigger = String(cfg.trigger_type || "");
   const out: TriggerCandidate[] = [];
 
@@ -2028,23 +2067,48 @@ async function collectCandidates(cfg: Record<string, any>, ownerId: string): Pro
     // Janela recente (tempo configurado + 72h): os mais recentes vêm primeiro,
     // senão contas com muitas conversas antigas nunca chegavam às abordagens novas.
     const floor = hoursAgo(ageHours + 72);
-    let q = supabase
-      .from("chat_conversations")
-      .select("id,contact_phone,contact_name,last_message_at,last_message_direction")
-      .eq("owner_user_id", ownerId)
-      .eq("is_archived", false)
-      .lte("last_message_at", cutoff)
-      .gte("last_message_at", floor)
-      .order("last_message_at", { ascending: false })
-      .limit(500);
-    if (direction !== "any") q = q.eq("last_message_direction", direction);
-    const { data } = await q;
-    return (data || []).map((c: any) => ({
-      phone: digits(c.contact_phone || ""),
-      name: c.contact_name || null,
-      refId: `${c.id}:${c.last_message_at}`,
-      data: { conversation_id: c.id, last_message_at: c.last_message_at },
-    }));
+    let cursor: { last_message_at: string; id: string } | null = null;
+
+    // Esteira contínua: cada página já processada sai da fila e a busca segue
+    // para os próximos 500, até encontrar o lote elegível ou terminar a janela.
+    while (true) {
+      let q = supabase
+        .from("chat_conversations")
+        .select("id,contact_phone,contact_name,last_message_at,last_message_direction")
+        .eq("owner_user_id", ownerId)
+        .eq("is_archived", false)
+        .lte("last_message_at", cutoff)
+        .gte("last_message_at", floor)
+        .order("last_message_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(CONVERSATION_PAGE_SIZE);
+      if (direction !== "any") q = q.eq("last_message_direction", direction);
+      if (cursor) {
+        q = q.or(`last_message_at.lt.${cursor.last_message_at},and(last_message_at.eq.${cursor.last_message_at},id.lt.${cursor.id})`);
+      }
+
+      const { data, error } = await q;
+      if (error) throw error;
+      const rows = data || [];
+      const candidates = rows.map((c: any) => ({
+        phone: digits(c.contact_phone || ""),
+        name: c.contact_name || null,
+        refId: `${c.id}:${c.last_message_at}`,
+        data: { conversation_id: c.id, last_message_at: c.last_message_at },
+      })).filter((c) => c.phone && c.phone.length >= 8);
+      const pending = await excludeTriggeredRefs(flowId, candidates);
+
+      for (const candidate of pending) {
+        if (acceptCandidate && !(await acceptCandidate(candidate))) continue;
+        out.push({ ...candidate, audienceChecked: !!acceptCandidate });
+        if (out.length >= resultLimit) return;
+      }
+
+      if (rows.length < CONVERSATION_PAGE_SIZE) return;
+      const last = rows[rows.length - 1] as any;
+      if (!last?.id || !last?.last_message_at) return;
+      cursor = { last_message_at: last.last_message_at, id: last.id };
+    }
   };
 
   switch (trigger) {
@@ -2230,6 +2294,7 @@ async function alreadyTriggered(flowId: string, cfg: Record<string, any>, cand: 
 
   // Com referência, cada evento é independente e o mesmo evento nunca repete.
   if (cand.refId) {
+    if (cand.refChecked) return false;
     const { data: sameRef } = await supabase
       .from("wa_flow_executions")
       .select("id")
@@ -2263,11 +2328,20 @@ async function handleScheduledTriggers(): Promise<number> {
       const ownerId = flow.owner_user_id || flow.user_id;
       if (!ownerId) continue;
 
-      const candidates = await collectCandidates(cfg, ownerId);
+      const acceptCandidate = async (cand: TriggerCandidate) => {
+        if (flow.test_mode && digits(flow.test_phone || "").slice(-8) !== cand.phone.slice(-8)) return false;
+        return await audienceMatches(cfg, ownerId, cand.phone);
+      };
+      const candidates = await collectCandidates(
+        cfg,
+        ownerId,
+        flow.id,
+        acceptCandidate,
+        Math.max(1, SCHEDULED_SEND_LIMIT - started),
+      );
       for (const cand of candidates) {
-        if (started >= 100) break;
-        if (flow.test_mode && digits(flow.test_phone || "").slice(-8) !== cand.phone.slice(-8)) continue;
-        if (!(await audienceMatches(cfg, ownerId, cand.phone))) continue;
+        if (started >= SCHEDULED_SEND_LIMIT) break;
+        if (!cand.audienceChecked && !(await acceptCandidate(cand))) continue;
         if (await alreadyTriggered(flow.id, cfg, cand)) continue;
 
         const send = await buildSendCtx(flow, cand.phone, cand.name, flow.user_id || ownerId, ownerId);
