@@ -2114,12 +2114,12 @@ export async function collectCandidates(
   switch (trigger) {
     case "no_reply_hours": {
       const hours = Math.max(1, Number(cfg.no_reply_hours || 24));
-      out.push(...(await convCandidates("outbound", hours)));
+      await convCandidates("outbound", hours);
       break;
     }
     case "no_conversation_days": {
       const days = Math.max(1, Number(cfg.no_conversation_days || 7));
-      out.push(...(await convCandidates("any", days * 24)));
+      await convCandidates("any", days * 24);
       break;
     }
     case "before_appointment": {

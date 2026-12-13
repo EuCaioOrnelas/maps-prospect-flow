@@ -1,6 +1,6 @@
 # Fila contínua de follow-up
-- [ ] Remover o teto de 500 conversas na busca, excluir em lote quem já entrou no fluxo e manter até 100 disparos por minuto.
-- [ ] Testar a continuação depois dos primeiros 500 e publicar o motor de fluxos.
+- [x] Remover o teto de 500 conversas na busca, excluir em lote quem já entrou no fluxo e manter até 100 disparos por minuto.
+- [x] Testar continuação depois dos primeiros 500 e filtros que não travam a fila; 3 testes novos e 16 regressões aprovados. Motor publicado; nenhum disparo real foi feito.
 
 # Controle manual de acesso no usuário
 # Adicionais do cadastro com teste
