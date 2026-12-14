@@ -332,13 +332,18 @@ function evolutionJid(phone: string) {
 }
 
 async function evolutionCall(path: string, body: Record<string, any>) {
-  const res = await fetch(`${EVOLUTION_API_URL}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", apikey: EVOLUTION_API_KEY },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json().catch(() => ({}));
-  return { ok: res.ok, status: res.status, data };
+  try {
+    const res = await fetch(`${EVOLUTION_API_URL}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: EVOLUTION_API_KEY },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
+  } catch (error) {
+    console.error("[wa-flow-runner] Evolution falha de rede:", error);
+    return { ok: false, status: 0, data: { error: error instanceof Error ? error.message : "network_error" } };
+  }
 }
 
 /** Envia pelo Número de Atendimento (Evolution). Só texto e mídia — sem botões nativos. */
@@ -427,19 +432,25 @@ async function metaSend(ctx: SendCtx, payload: Record<string, any>, logText: str
   if (ctx.channel === "chatweb") return await chatwebSend(ctx, payload, logText, logType);
   if (ctx.channel === "instagram") return await igSend(ctx, payload, logText, logType);
   if (ctx.provider === "evolution") return await evolutionSend(ctx, payload, logText, logType);
-  const res = await fetch(`https://graph.facebook.com/${META_API_VERSION}/${ctx.phoneNumberId}/messages`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${ctx.token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: ctx.to, ...payload }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    console.error("[wa-flow-runner] Meta erro:", res.status, JSON.stringify(data));
+  try {
+    const res = await fetch(`https://graph.facebook.com/${META_API_VERSION}/${ctx.phoneNumberId}/messages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${ctx.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: ctx.to, ...payload }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      console.error("[wa-flow-runner] Meta erro:", res.status, JSON.stringify(data));
+      await logOutbound(ctx, logText, logType, null, false);
+      return false;
+    }
+    await logOutbound(ctx, logText, logType, data?.messages?.[0]?.id || null, true);
+    return true;
+  } catch (error) {
+    console.error("[wa-flow-runner] Meta falha de rede:", error);
     await logOutbound(ctx, logText, logType, null, false);
     return false;
   }
-  await logOutbound(ctx, logText, logType, data?.messages?.[0]?.id || null, true);
-  return true;
 }
 
 async function sendText(ctx: SendCtx, body: string) {
@@ -530,6 +541,13 @@ async function sendMessageNode(ctx: SendCtx, cfg: Record<string, any>, vars: Rec
       ? cfg.contents
       : [{ type: cfg.message_type || "text", content: cfg.content, caption: cfg.caption, media_url: cfg.media_url, media_filename: cfg.filename }];
 
+  let attempted = 0;
+  let succeeded = 0;
+  const recordDelivery = (ok: boolean) => {
+    attempted++;
+    if (ok) succeeded++;
+  };
+
   for (const item of items) {
     const type = item?.type || "text";
     if (type === "delay") {
@@ -540,29 +558,29 @@ async function sendMessageNode(ctx: SendCtx, cfg: Record<string, any>, vars: Rec
       continue;
     }
     if (type === "text") {
-      await sendText(ctx, interpolate(item.content ?? cfg.content, vars));
+      recordDelivery(await sendText(ctx, interpolate(item.content ?? cfg.content, vars)));
     } else if (type === "template" || cfg.message_type === "template") {
       const name = cfg.template_name;
       if (name) {
-        await metaSend(
+        recordDelivery(await metaSend(
           ctx,
           { type: "template", template: { name, language: { code: cfg.template_language || "pt_BR" } } },
           `[template] ${name}`,
           "template",
-        );
+        ));
       }
     } else {
-      await sendMedia(
+      recordDelivery(await sendMedia(
         ctx,
         type,
         interpolate(item.media_url ?? cfg.media_url ?? item.content, vars),
         interpolate(item.caption ?? cfg.caption ?? "", vars),
         item.media_filename ?? cfg.filename,
-      );
+      ));
     }
     await new Promise((r) => setTimeout(r, 700));
   }
-  return true;
+  return { attempted, succeeded };
 }
 
 // ---------- avaliação (rating) ----------
@@ -919,8 +937,21 @@ export async function run(ctx: ExecCtx, startNodeId: string | null) {
         currentId = defaultTarget(edges, node.id);
         break;
 
-      case "message":
-        await sendMessageNode(ctx.send, cfg, runtime.vars);
+      case "message": {
+        const delivery = await sendMessageNode(ctx.send, cfg, runtime.vars);
+        if (delivery.succeeded < delivery.attempted) {
+          const retryable = delivery.succeeded === 0;
+          await persist(execution.id, {
+            status: "failed",
+            completed_at: new Date().toISOString(),
+            last_error: retryable ? "send_failed_before_delivery" : "send_failed_partial",
+            current_node_id: node.id,
+            current_node_name: node.name,
+            node_history: history,
+            collected_data: runtime.vars,
+          });
+          return retryable ? "retry_send" : "send_failed";
+        }
         if (cfg.after_send === "wait") {
           await persist(execution.id, {
             status: "awaiting_input",
@@ -934,9 +965,22 @@ export async function run(ctx: ExecCtx, startNodeId: string | null) {
         }
         currentId = defaultTarget(edges, node.id);
         break;
+      }
 
       case "buttons": {
-        await sendInteractive(ctx.send, cfg, runtime.vars);
+        const delivered = await sendInteractive(ctx.send, cfg, runtime.vars);
+        if (!delivered) {
+          await persist(execution.id, {
+            status: "failed",
+            completed_at: new Date().toISOString(),
+            last_error: "send_failed_before_delivery",
+            current_node_id: node.id,
+            current_node_name: node.name,
+            node_history: history,
+            collected_data: runtime.vars,
+          });
+          return "retry_send";
+        }
         await persist(execution.id, {
           status: "awaiting_input",
           awaiting_node_id: node.id,
@@ -1416,7 +1460,18 @@ export async function run(ctx: ExecCtx, startNodeId: string | null) {
 
       case "end": {
         const msg = interpolate(cfg.end_message || "", runtime.vars);
-        if (msg) await sendText(ctx.send, msg);
+        if (msg && !(await sendText(ctx.send, msg))) {
+          await persist(execution.id, {
+            status: "failed",
+            completed_at: new Date().toISOString(),
+            last_error: "send_failed_before_delivery",
+            current_node_id: node.id,
+            current_node_name: node.name,
+            node_history: history,
+            collected_data: runtime.vars,
+          });
+          return "retry_send";
+        }
         await persist(execution.id, {
           status: "completed",
           completed_at: new Date().toISOString(),
@@ -2024,6 +2079,17 @@ function minutesFromNow(m: number) {
   return new Date(Date.now() + m * 60_000).toISOString();
 }
 
+/** ID determinístico: a chave primária existente impede dois ticks de iniciar o mesmo evento. */
+async function scheduledExecutionId(flowId: string, refId?: string | null): Promise<string> {
+  if (!refId) return crypto.randomUUID();
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${flowId}:${refId}`)));
+  const bytes = hash.slice(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x50;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 /** Remove em lote as referências que já geraram execução, sem consultar contato por contato. */
 async function excludeTriggeredRefs(flowId: string, candidates: TriggerCandidate[]): Promise<TriggerCandidate[]> {
   const refs = [...new Set(candidates.map((c) => c.refId).filter(Boolean))] as string[];
@@ -2312,11 +2378,12 @@ async function alreadyTriggered(flowId: string, cfg: Record<string, any>, cand: 
   return !!recent;
 }
 
-async function handleScheduledTriggers(): Promise<number> {
+export async function handleScheduledTriggers(): Promise<number> {
   let started = 0;
   const { data: flows } = await supabase.from("wa_automation_flows").select("*").eq("status", "active").limit(200);
 
   for (const flow of flows || []) {
+    if (started >= SCHEDULED_SEND_LIMIT) break;
     try {
       if ((flow.channel || "whatsapp") !== "whatsapp") continue;
       const { nodes, edges } = await loadFlow(flow.id);
@@ -2347,9 +2414,10 @@ async function handleScheduledTriggers(): Promise<number> {
         const send = await buildSendCtx(flow, cand.phone, cand.name, flow.user_id || ownerId, ownerId);
         if (!send) continue;
 
-        const { data: execution } = await supabase
+        const { data: execution, error: executionError } = await supabase
           .from("wa_flow_executions")
           .insert({
+            id: await scheduledExecutionId(flow.id, cand.refId),
             flow_id: flow.id,
             user_id: flow.user_id || ownerId,
             owner_user_id: ownerId,
@@ -2367,10 +2435,15 @@ async function handleScheduledTriggers(): Promise<number> {
           })
           .select("*")
           .maybeSingle();
+        if (executionError) {
+          // O ID determinístico usa a chave primária para impedir duplicidade entre ticks sobrepostos.
+          if (executionError.code !== "23505") console.error("[wa-flow-runner] falha ao iniciar execução agendada", flow.id, executionError);
+          continue;
+        }
         if (!execution) continue;
 
         const vars = { nome: cand.name || "", telefone: cand.phone };
-        await run(
+        const outcome = await run(
           {
             execution,
             nodes,
@@ -2382,6 +2455,18 @@ async function handleScheduledTriggers(): Promise<number> {
           },
           entry.id,
         );
+        if (outcome === "retry_send") {
+          // Nada foi entregue: libera a referência para uma nova tentativa no próximo tick.
+          const { error: retryError } = await supabase
+            .from("wa_flow_executions")
+            .delete()
+            .eq("id", execution.id)
+            .eq("status", "failed")
+            .eq("last_error", "send_failed_before_delivery");
+          if (retryError) console.error("[wa-flow-runner] falha ao preparar nova tentativa", execution.id, retryError);
+          continue;
+        }
+        if (outcome === "send_failed") continue;
         started++;
       }
     } catch (e) {

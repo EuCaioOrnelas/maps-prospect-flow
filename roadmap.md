@@ -1,3 +1,7 @@
+# Auditoria do motor de follow-up
+- [x] Auditar fila, agendamento, concorrência, envio e retomada; IDs determinísticos evitam duplicidade entre ticks e falha antes de qualquer entrega pode ser tentada de novo sem repetir mensagens parciais.
+- [x] Validar Evolution e Meta, resposta do contato, prazo, fila, rede e concorrência: 48 regressões aprovadas, função publicada e agendador ativo a cada minuto; nenhum disparo real foi feito e nenhuma migration é necessária.
+
 # Fila contínua de follow-up
 - [x] Remover o teto de 500 conversas na busca, excluir em lote quem já entrou no fluxo e manter até 100 disparos por minuto.
 - [x] Testar continuação depois dos primeiros 500 e filtros que não travam a fila; 3 testes novos e 16 regressões aprovados. Motor publicado; nenhum disparo real foi feito.
